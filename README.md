@@ -526,7 +526,7 @@ Every tool that sends to an outsider, moves money or stock, voids a document, ch
 1. The first call only creates a draft, stored in a draft ledger, and shows it to me.
 2. The second call executes. It must carry the draft's id and my own words of confirmation, and its content must hash to exactly what was drafted.
 
-A draft can be used once, expires after an hour, and cannot be confirmed in the first ten seconds. Every step goes into an audit log. If I edit a draft and say "send" in the same message, that counts as one confirmation of the edited version. Before a draft is shown, a figure check compares every number in it (amounts, weights, dates, document numbers) with the sources it came from, and a number with no source stops the draft. The pattern is written up as open-source code in section 23. A generic approval phrase from an app card is refused for these tools: I have to type the confirmation. Signing is the one exception. A signing call needs only my order plus the Claude app's own approval prompt, because sending the signed document to the customer is confirmed separately anyway.
+A draft can be used once, expires after an hour, and cannot be confirmed in the first ten seconds. Every step goes into an audit log. If I edit a draft and say "send" in the same message, that counts as one confirmation of the edited version. Before a draft is shown, a figure check compares every number in it (amounts, weights, dates, document numbers) with the sources it came from, and a number with no source stops the draft. The pattern is published as open-source code in [OwnersWord](https://github.com/natthasithp/OwnersWord) (section 23). A generic approval phrase from an app card is refused for these tools: I have to type the confirmation. Signing is the one exception. A signing call needs only my order plus the Claude app's own approval prompt, because sending the signed document to the customer is confirmed separately anyway.
 
 ### 16.2 Earned autonomy: 20 in a row
 
@@ -838,16 +838,7 @@ One limit: the counter reads Claude Code session logs. Since I moved day-to-day 
 
 ## 23. Open-source parts: OwnersWord
 
-Some patterns in this system are general enough to share. They have been rewritten as small, generic code with no company data and published on 20 December 2026 in the [`ownersword/`](ownersword/) folder of this repository, under the name **OwnersWord**: guardrails that keep AI agents from acting without the owner's own word. What it contains:
-
-| Part | What it does |
-|---|---|
-| Send gate | The two-call draft-then-confirm pattern from section 16.1: a draft ledger, a hash of the arguments, one use, a one-hour expiry, a ten-second minimum, required confirmation words and an audit row for every step. SQLite schema included. |
-| Record-then-replay bridge | The event-agent pattern from section 3: reads run live, writes are recorded as drafts and replayed only after a person approves. |
-| Claude Code hooks | Wait guard (no endless polling loops), compact carry (orders survive compaction), database schema hint (real table and column names on a wrong guess), memory index guard (keeps the index under the size the CLI loads) and an owner-typed-confirm guard (the AI cannot type the person's confirmation itself). |
-| Tests | A test suite for each part (82 tests, standard library plus pytest). |
-
-Everything is under the MIT licence, like this repository.
+Some patterns in this system are general enough to share. They have been rewritten as small, generic code with no company data and published on 20 December 2026 as their own repository, **[OwnersWord](https://github.com/natthasithp/OwnersWord)**: guardrails that keep AI agents from acting without the owner's own word. It holds the send gate from section 16.1, the record-then-replay bridge from section 3, five Claude Code guard hooks and a test suite, under the MIT licence.
 
 ---
 
