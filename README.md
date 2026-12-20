@@ -2,7 +2,7 @@
 
 Pongpetch Corporation Company Limited is my company: a Thai company, founded in 2014, that sells animal feed and human food, both conventional and organic. It holds no stock: every order is bought, moved and invoiced to match a customer's demand. I own it and run it alone. Almost everything else, from reading a customer's LINE message to drafting the invoice and the email that carries it, is done by an AI system built around Claude.
 
-This repository contains documentation only. There is no code here. It describes how the system is put together, the rules that keep me in charge of money, stock and customers, how it is backed up and tested, what it costs, and what went wrong along the way. Every number comes from the running system as of 15 December 2026 (sections 7 to 15, and subsections 18.4, 19.1 and 19.2, were measured on 16 and 17 December), and the text says so where a figure comes from a note and could not be measured.
+This repository contains documentation only. There is no code here. It describes how the system is put together, the rules that keep me in charge of money, stock and customers, how it is backed up and tested, what it costs, and what went wrong along the way. Every number comes from the running system. Most were measured between 15 and 17 December 2026; the update of 20 December 2026 re-measured the architecture, memory, code-size, rulebook and deploy figures and added the newer parts (handing work from the app to the server, reading manuals and books, learning from working together, meetings, the staff workspace and the open-source plan). Each figure says when it was taken, and the text says so where a figure comes from a note and could not be measured.
 
 ## Contents
 
@@ -28,16 +28,17 @@ This repository contains documentation only. There is no code here. It describes
 20. [Costs](#20-costs)
 21. [Lessons](#21-lessons)
 22. [If you want to build something like this](#22-if-you-want-to-build-something-like-this)
+23. [Open-source parts (staged, not yet public)](#23-open-source-parts-staged-not-yet-public)
 
 ---
 
 ## 1. Design in one paragraph
 
-ERPNext holds every business document and is the only source of truth for prices, stock and accounts. AI agents read from it freely and write to it only through tools that enforce rules in code. Anything that sends to an outsider, moves money or stock, signs or cancels a document starts as a draft and needs my own confirmation. A kind of action can earn the right to run without that confirmation, but only with a measured record and only inside limits that the code checks on every single document. I am reached through one phone bell, and I work in one Claude app. Work that needs the server is handed to a separate Claude Code session running on it.
+ERPNext holds every business document and is the only source of truth for prices, stock and accounts. AI agents read from it freely and write to it only through tools that enforce rules in code. Anything that sends to an outsider, moves money or stock, signs or cancels a document starts as a draft and needs my own confirmation. A kind of action can earn the right to run without that confirmation, but only with a measured record and only inside limits that the code checks on every single document. I am reached through one phone bell, and I work in one Claude app. Work that needs the server goes to a separate Claude Code session running on it, which the app opens on my order.
 
 ## 2. Architecture
 
-Everything runs on one ARM virtual machine (4 cores, 24 GB RAM) on a cloud free tier. On 15 December it ran 55 long-lived containers managed by Docker Compose.
+Everything runs on one ARM virtual machine (4 cores, 24 GB RAM) on a cloud free tier. On 20 December it ran 51 long-lived containers managed by Docker Compose (55 on 15 December; the difference is services retired that week).
 
 ```mermaid
 flowchart LR
@@ -49,9 +50,9 @@ flowchart LR
 
   subgraph VM["One VM"]
     IN["Intake<br/>webhooks + polling"]
-    T["Temporal<br/>118 schedules + workflows"]
+    T["Temporal<br/>~117 schedules + workflows"]
     EA["Event agent<br/>Claude via Agent SDK"]
-    API["Agents API<br/>163 tools · gates in code"]
+    API["Agents API<br/>164 tools · gates in code"]
     ERP[("ERPNext<br/>source of truth")]
     PG[("Postgres<br/>drafts · audit · tickets")]
     V[("Knowledge vault<br/>Markdown notes")]
@@ -78,7 +79,8 @@ flowchart LR
   PHONE -->|tap opens| DUET
   DUET -->|MCP connector| CF
   CF -->|tunnel| API
-  DUET -->|hand-off ticket| CODE
+  DUET -->|opens a session<br/>on my order| CODE
+  DUET -->|vm_ask: one job,<br/>answer as a packet| EA
   CODE --> API
 ```
 
@@ -87,24 +89,27 @@ flowchart LR
 | Part | What it does | Notes |
 |---|---|---|
 | **ERPNext** | Quotations, sales orders, invoices, delivery notes, receipts, purchase orders, goods receipts, supplier bills, stock, general ledger, item prices | The only place prices and stock are read from. The AI may change data, custom fields and print formats. It may not change ERPNext's code, schema or doctypes. |
-| **Agents API** | One Python service that exposes the company's tools: 163 registered. My MCP connector is offered 103 of them, 57 by name and 46 through a search-then-call pair (section 8) | Every tool call passes through one dispatcher, which is where the gates in section 16 live. |
-| **Temporal** | Durable workflows and every scheduled job | 118 schedules (116 running, 2 paused). New recurring jobs must go on Temporal. A metric alert fires if anything is scheduled outside it. |
+| **Agents API** | One Python service that exposes the company's tools: 164 registered on 20 December. My MCP connector is offered 103 of them, 57 by name and 46 through a search-then-call pair (section 8) | Every tool call passes through one dispatcher, which is where the gates in section 16 live. |
+| **Temporal** | Durable workflows and every scheduled job | 117 schedules registered on 20 December. New recurring jobs must go on Temporal. A metric alert fires if anything is scheduled outside it. |
 | **Event agent** | When a LINE message, email or dropped file arrives, Claude prepares the whole response: documents, reply, next steps | It runs read-only. Writes are recorded, not executed (section 3). |
 | **Postgres** | Draft ledger, approval history, audit log, tickets for tray cards and older system work | New system tickets live in a local Forgejo repository. Business tickets live in ERPNext. |
-| **Knowledge vault** | Markdown notes shared by every AI on the system | 4,935 notes, searched with Meilisearch hybrid search (section 6). |
+| **Knowledge vault** | Markdown notes shared by every AI on the system | 5,308 notes on 20 December, searched with Meilisearch hybrid search (section 6). |
 | **Mail server** | Self-hosted Stalwart for inbound and the company mailboxes | Outbound goes through a cloud email delivery service. |
 | **Observability** | VictoriaMetrics, VictoriaLogs, vmalert, Alertmanager, GlitchTip | Alerts go through the same bell router as everything else. |
 
 ### Network edge: Cloudflare
 
-Cloudflare sits between the internet and the VM. It does six jobs, all on free plans apart from the yearly domain fees.
+Cloudflare sits between the internet and the VM. It does seven jobs, all on free plans apart from the yearly domain fees.
 
 - **Tunnel.** A small `cloudflared` container keeps outbound connections open to Cloudflare's nearest data centres (four, all in Singapore, on 15 December). Every public web address (18 hostnames across the two company domains, including the LINE webhook, the Duet connector, the websites, webmail and the phone bell's registration page) points at the tunnel, not at the server, and Cloudflare passes requests down it to nginx on the VM. The tunnel went in on 24 September 2026 because LINE webhooks were failing on and off: the VM answered in about two milliseconds, but packets were being lost on the public path from Cloudflare's Tokyo edge to the server. Mail is the exception. It goes straight to the mail server, because mail clients and other mail servers cannot use the tunnel.
-- **Access.** Internal web tools (the ERP, webmail, the workflow and AI-trace dashboards) sit behind Cloudflare Access. Nobody reaches them without logging in at Cloudflare first, and the tunnel checks the Access token again before the request reaches nginx. The login is the person's company mailbox and password, with the mail server acting as the identity provider. ERPNext and the AI-trace dashboard take that same login over OIDC, so there is one sign-in for everything. SSH to the server also goes through the tunnel behind its own Access app.
+- **Access.** Internal web tools (the ERP, webmail and the workflow dashboard) sit behind Cloudflare Access. Nobody reaches them without logging in at Cloudflare first, and the tunnel checks the Access token again before the request reaches nginx. The login is the person's company mailbox and password, with the mail server acting as the identity provider. ERPNext takes that same login over OIDC, so there is one sign-in for everything. SSH to the server also goes through the tunnel behind its own Access app.
 - **DNS and domains.** Both domains are registered at Cloudflare and use its DNS. DNSSEC is on for the main domain. The TLS certificate renews through a DNS challenge against Cloudflare, so moving names into the tunnel did not touch renewal.
 - **R2.** The second-provider backup copy in section 17.1 is a restic repository on Cloudflare R2. It is sized to stay inside R2's 10 GB free storage: about 7.1 GB on 15 December, with a warning line at 8 GB.
 - **Workers AI.** An open-weights model on Workers AI is the last rung of the model fallback ladders, used only when the paid providers fail. It is acceptable for private data because the provider does not train on it. Workers AI also embeds public reference books for the knowledge vault, never customer data. Both share the free 10,000 "neurons" a day, which reset at noon Thai time.
 - **Browser Rendering.** When the plain page fetcher cannot read a web page, the next step asks Cloudflare to open it in a headless Chrome on its network. The free plan allows 10 browser-minutes a day.
+- **Short links.** Since 18 December, short links are answered at Cloudflare's edge by a small Worker instead of a URL-shortener container on the VM. The codes live in one Postgres table, and a scheduled job bakes them into the Worker and checks that every code answers with a redirect. The price was giving up click statistics.
+
+Traces of AI calls left the VM in the same week: the self-hosted trace dashboard was retired on 17 December. A scrubbed copy of each trace, with keys masked, now goes to a hosted tracing service on its free plan, while the full call text stays on the VM in the model gateway's own log. The local S3 store and the old metrics database were replaced by the cloud provider's object storage and by VictoriaMetrics.
 
 Tunnel routes, DNS records and Access apps are written by one setup script from a list in git, never edited by hand in the dashboard, so the live configuration can always be rebuilt from the repository.
 
@@ -163,25 +168,46 @@ Further rules:
 - **Approval rounds.** Items that are not due today or tomorrow, such as a document waiting for a signature or a ticket card, are held and offered together at 10:00, 13:00 and 16:00, one bell per round. Anything involving a truck, an appointment, a hand-off or a person waiting is never held. Before this went live, the rules were replayed against 352 real bells from 1 to 15 December. They matched my own judgement 91% of the time and held nothing that turned out to be urgent.
 - **System alerts.** Non-urgent alerts from monitoring skip the phone and wait in Duet's brief. Urgent ones still ring.
 - **Never twice.** The same story does not ring twice.
+- **One shape for every bell** (since 18 December): what the work is; the partner, document number, amount or date; one line I must know; and the verb I am being asked for. A bell I cannot act on from the lock screen is a badly written bell.
+- **Every tap opens Duet.** The link carries no text; Duet asks the system for the newest story itself. An urgent system alert with no ticket opens a dedicated "system" room in Duet, and I start a Code session from there if it needs one.
+- **No bell for work I am already doing.** When I give an order in a chat, the follow-up work it creates (for example, the payment-proof message after I sign a payment voucher) is shown in that same chat as a draft. It does not ring my phone as a separate story.
 
-The **daily tray** handles recurring checks: about 110 of them, run once each morning, with no language model involved. A check that finds something opens a `[tray]` card in the normal ticket queue and closes it again when the condition clears. It never pushes. A five-minute sweep releases held bells, re-rings customers who have been left waiting, and nudges producers to close their own finished items.
+The **daily tray** handles recurring checks: about 110 of them, run once each morning, with no language model involved. A check that finds something opens a `[tray]` card in the normal ticket queue and closes it again when the condition clears. It never pushes. A ten-minute sweep (five minutes until 16 December) releases held bells, re-rings customers who have been left waiting, and nudges producers to close their own finished items.
 
 ## 5. Two places to work: Duet and Code
 
 Since 13 December 2026 I work in one place: **Duet**, the Claude app on phone and desktop, connected to the company's tools through a remote MCP connector. Balances, open orders, receivables, replies to customers, the document chain from quotation to receipt, approval cards: all of it is done there.
 
-Some work needs the server: code, files, batch jobs, long analysis. For that, Duet says in one line why the job belongs elsewhere and, when I say so, hands it over. The hand-off opens a ticket with a brief and sends an urgent bell. Tapping that bell starts a fresh **Claude Code** session on the VM with the brief already attached, so it continues without asking again. The original chat stops working on that topic.
+Some work needs the server: code, files, batch jobs, long analysis. For that, Duet says in one line why the job belongs elsewhere and, when I say so, opens a fresh **Claude Code** session on the VM itself, from its main chat, with a written brief. The session works, waits for its own deploys and tests, and reports back in a fixed shape: Result, Evidence, Owner steps, Risks. Duet reads that report and tells me what matters.
+
+Until 19 December the hand-off went the long way round: Duet opened a ticket with the brief and sent me an urgent bell, and tapping the bell started the Code session. That added a bell and a tap to every hand-off, so it was retired. The old path is now refused in code, with a test that keeps it refused. When a Code session's context grows past about 150,000 tokens, a hook tells it to finish and report, so Duet opens a fresh session for whatever is left instead of letting one chat run on degraded.
 
 ```mermaid
 flowchart TB
   B["Bell on phone"] --> D["Duet<br/>Claude app"]
   D -->|company tools can finish it| DONE["Done in Duet<br/>draft → I confirm"]
-  D -->|needs VM, files, code| H["Hand-off<br/>ticket + brief"]
-  H --> HB["Urgent bell"] --> CC["Claude Code on the VM"]
-  CC --> R["Result reported back<br/>in the same turn"]
+  D -->|one well-defined job| VA["vm_ask<br/>agent on the VM"]
+  VA -->|packet + recorded drafts| D
+  D -->|needs code, files, long work<br/>and I say so| CC["Duet opens a<br/>Claude Code session"]
+  CC -->|Result · Evidence ·<br/>Owner steps · Risks| D
 ```
 
-The two Claude surfaces talk to each other in English. Duet translates for me.
+**Everything inside the system is in English** (since 19 December). Code's reasoning and reports, tickets, commit messages, rules, playbooks, memory notes and the text that tools return to Duet are all English, which uses fewer tokens and is read more reliably by every model. Only two kinds of text stay Thai: what Duet says to me, and what a person reads directly (LINE messages, emails and documents for outsiders, the bell text, ticket titles, the staff's cards). Duet translates.
+
+A rule written the same week: **finish in one round.** Whatever a Code session finds that it can fix without waiting for anyone, it fixes in the same session. Work may stay open for only two reasons: a decision that is mine (asked as one question) or a real outside blocker (named, with when it clears).
+
+### 5.1 vm_ask: Duet asks the VM to do one job
+
+Between "Duet does it with a tool" and "Duet opens a whole Code session" there was a gap: jobs that need several lookups and a few drafts, such as answering a customer's question with a quotation attached, but no code. Since 19 December Duet can hand such a job to the server with one call, `vm_ask`, naming the job and its type (answer, draft reply, document chain, report, research or other).
+
+- The job goes to the same event agent that handles incoming messages (section 3), on a mid-tier model with a 10-minute limit, a per-job and a daily spend cap, and a turn limit. Reads run live. Every write is only recorded, as in section 3. Signing, approving, voiding, tax entries, real sends and calling `vm_ask` again are refused outright.
+- What comes back is a **packet** of at most 3,500 characters: what the agent understood, the answer, the documents involved, next steps, what it read as evidence, the drafts it recorded, what is missing, the risks, its confidence and its cost. Duet then re-issues each recorded draft through the normal two-call draft gate (section 16.1), so I confirm each one exactly as if Duet had drafted it.
+- The switch is off by default, and when it is off or the daily cap is spent, Duet is told to do the job itself. Nothing waits silently.
+- **Rating.** After a job I can tell Duet it was good or poor, with a reason. The verdict is stored on the job's record.
+- **The Monday gap line.** Monday's morning brief carries one line about last week's jobs: how many there were and which ones were handled badly (failed, no answer, low confidence, missing information, blocked by a gate, or rated poor), grouped by job type, reason and model. The point is to see where the agent falls short before deciding what to build next, instead of guessing.
+- By 20 December it had run 3 jobs, all finished, one rated good, for USD 0.36 in total. The first Monday line is due on 21 December.
+
+A channel in the staff workspace (section 16.4) is my backup route to the server when both Duet and Code are unavailable.
 
 A rule added after an incident: a Code session must not end its turn while a deploy, test or verification it started is still running. Duet only learns the result of a turn when that turn ends, so a result reported in a later turn never reaches me.
 
@@ -191,14 +217,33 @@ There is one shared memory, and it is a folder of Markdown files: the **knowledg
 
 | Area | Purpose | Count |
 |---|---|---|
-| `owner/lasting/` | Decisions and agreements with me that every AI must follow. Indexed for search and shown first. | 331 |
-| `owner/handover/` | Short notes between chats. Read by key, hidden when expired. | 90 |
+| `owner/lasting/` | Decisions and agreements with me that every AI must follow. Indexed for search and shown first. | 346 |
+| `owner/handover/` | Short notes between chats. Read by key, hidden when expired. | 100 |
 | Topic folders | Operations, sales, brand, strategy, legal, finance and other know-how | ~2,800 |
-| Code's notebook | Engineering memory for Claude Code sessions. Kept out of the shared search. | 1,540 |
+| Code's notebook | Engineering memory for Claude Code sessions. Kept out of the shared search. | 1,549 |
 
 Writes go through one module (`save_context` / `get_context`). Nobody writes vault files by hand. Search is hybrid: Thai keyword matching plus the system's own embeddings, served by Meilisearch. Postgres holds the source copy and the index rebuilds itself every 10 minutes. In the trial before the switch, exact Thai phrases found the right note first in 17 of 20 cases, against 0 of 20 before, and median latency fell from 269 ms to 19 ms.
 
-The rule is one fact, one home. Prices and documents live in ERPNext. Work in progress lives on its ticket. Agreements live in the vault. Nothing is copied into a second store.
+The rule is one fact, one home. Prices and documents live in ERPNext. Work in progress lives on its ticket. Agreements live in the vault. Nothing is copied into a second store. On 20 December the vault held 5,308 notes in all; the table counts only the main areas, as of that day.
+
+### 6.1 Reading to stay current: manuals, articles and books
+
+A model's training ends at a date, and the tools on the server keep changing after it. So the system keeps its own reading list and reads it every night.
+
+- **Official manuals of every tool we run.** A registry lists each off-the-shelf tool on the server (the workflow engine, the database, the web server, the cloud provider, the messaging API and so on) with the address of its official documentation. On 20 December it listed 52 tools in use and 20 retired ones. A nightly audit at 23:30 Thai time re-fetches a manual when the tool's container image has changed (at most once a week per tool) or every 30 days for tools without a container, at most four per night. A new container whose image names its source repository is added to the registry by itself. A tool that has not been in use for 14 days moves to the archive, unless more than a quarter of the tools seem to disappear at once, which is treated as a fault in the check rather than a mass retirement. Three failed fetches in a row put a note in the daily tray. The ERPNext manual alone is 759 files. The rule for every AI: read the tool's folder before touching the tool.
+- **Articles.** A reading queue runs at 04:35 Thai time. It is given search queries, never addresses: only pages that a real search returns from trusted domains are read. A low-cost model writes a summary note and a second model checks it against the page, at about a tenth of a US cent per page. On 20 December there were 2,604 web notes in the vault. A scout looks for new sources nightly for articles and weekly for books.
+- **Books into skills.** At 02:00 Thai time a book-to-skill pipeline turns a business or technical book into a skill the AIs can load. It has three gates: every quotation must appear word for word in the book, at least 90% of the chapters must be covered, and each chapter must give at least three points. On 20 December there were 25 such skills and 417 book notes. The same notes feed a voice lane that reads Thai summaries aloud to me.
+- **Know-how I approve.** Once a month the system may propose up to five new working rules drawn from what it read and from how work actually went. Each comes as a ticket, and only the ones I approve are added to the playbook that every AI reads before planning, costing or negotiating.
+- **Watchers.** Small jobs follow Anthropic's own release notes, look for an off-the-shelf tool that could replace something we built, watch public notices on organic standards, feed regulations and export markets for changes that concern the company, and scan outside skills for unsafe content before any is used.
+
+### 6.2 Meetings: Granola
+
+Meetings are recorded with **Granola**, used from the Claude app through Granola's own connector, on its free plan (30 days of history). There is no server code for it. The rule, agreed on 20 December and stored in the vault, is narrow:
+
+- The AI may read and summarize meetings. It never writes anything back to Granola.
+- Only **decisions and action items** are saved to the vault, each as a short note. Transcripts are never saved, and neither are long summaries.
+
+Today this is enforced by the rule alone, not by code, and no meeting note had been saved by 20 December.
 
 ## 7. AI models in tiers
 
@@ -330,7 +375,7 @@ MCP (Model Context Protocol) is the open standard Claude apps use to call outsid
 
 ### 8.2 What it exposes
 
-**Tools.** The Agents API has 163 tools registered. On 16 December my connector offered 103 of them:
+**Tools.** The Agents API had 164 tools registered on 20 December. On 16 December my connector offered 103 of them:
 
 - **57 announced by name**: the tools that send, sign, move money or stock, or cancel (31 of them), plus the ones used in almost every chat: open orders, receivables, work cards, email, tickets, document text.
 - **46 behind a search-then-call pair** (`search_tools` and `call_tool`): reports and lookups that are used less often. Listing every tool in full used to cost about 102,000 tokens at the start of every chat, so the rarely used ones are found by search instead. A tool that can do damage normally stays announced by name, so the app shows its real label before I confirm. The exception is 8 such tools used twice a month or less (a few tax and supplier-bill entries, one customer send, a customer-record update). They sit behind search, and their server-side draft gate still applies. Signing tools are never moved behind search.
@@ -450,6 +495,14 @@ I edit a lot of drafts. Each edit is the most useful feedback the system gets, s
 - Edits are also measured in batches. A review of 1–15 December found that 9 of 26 edits added a question the draft should have asked, and 7 of 18 drafts that were never sent had already been sent another way. That produced four drafting laws, now in the core rules for every lane: when unsure, ask instead of guessing; never invent a date or deadline; never add content nobody asked for; and check the message was not already sent before drafting it.
 - The house style for LINE is written down from earlier edits: polite business Thai, no greeting line, no invented time promises, lists one item per line. One line notes that I removed opening greetings about eleven times in September 2026 before it became a rule.
 
+The same edits teach the system in a few more ways:
+
+- **Facts about me and the company.** A daily job with no language model collects facts I state or correct (names, spellings, preferences) and offers them as notes, so they do not have to be corrected twice.
+- **Exams built from real edits.** Pairs of "draft → my version" become exam questions, checked by plain rules rather than by another model acting as judge. A rule that stops passing puts a card in the daily tray. A separate draft judge scores every draft against a written rubric (version 8 on 20 December), and an alert fires when its scores drift.
+- **Model benchmarks.** Once a month the fallback ladders are re-measured on the company's own tasks, for about USD 3 a run, and a free model can be tried as a canary on the same exam before it is trusted with real work.
+- **Lessons in the notebook.** When I correct a Code session, the lesson is written into its notebook (412 correction notes on 20 December, plus 114 agreements in the shared vault) and the recall hook surfaces it the next time a session starts on the same kind of work.
+- **What was tried and dropped.** An automatic prompt-tuning loop that trained playbooks offline in mid-2026 was retired. Prompt tuning for LINE replies is now run by hand when the exam shows a gap.
+
 ## 15. Weekly posts and creative tools
 
 **Weekly Facebook and Instagram posts** are the one outward channel that runs without a per-post approval. That was my own decision, and only I can switch it off.
@@ -473,7 +526,7 @@ Every tool that sends to an outsider, moves money or stock, voids a document, ch
 1. The first call only creates a draft, stored in a draft ledger, and shows it to me.
 2. The second call executes. It must carry the draft's id and my own words of confirmation, and its content must hash to exactly what was drafted.
 
-A draft can be used once, expires after an hour, and cannot be confirmed in the first ten seconds. Every step goes into an audit log. A generic approval phrase from an app card is refused for these tools: I have to type the confirmation. Signing is the one exception. A signing call needs only my order plus the Claude app's own approval prompt, because sending the signed document to the customer is confirmed separately anyway.
+A draft can be used once, expires after an hour, and cannot be confirmed in the first ten seconds. Every step goes into an audit log. If I edit a draft and say "send" in the same message, that counts as one confirmation of the edited version. Before a draft is shown, a figure check compares every number in it (amounts, weights, dates, document numbers) with the sources it came from, and a number with no source stops the draft. The pattern is written up as open-source code in section 23. A generic approval phrase from an app card is refused for these tools: I have to type the confirmation. Signing is the one exception. A signing call needs only my order plus the Claude app's own approval prompt, because sending the signed document to the customer is confirmed separately anyway.
 
 ### 16.2 Earned autonomy: 20 in a row
 
@@ -534,6 +587,16 @@ Quotation, sales order and purchase order show "paused" because each one was swi
 What prints in the signature box depends on the kind of document, never on who clicked. Documents the other party books in its own accounts or may rely on later (quotation, invoice, credit note, receipt, payment reminder letters and some export papers) carry my signature. Internal and operational documents print a "prepared by the computer system" line.
 
 Two other limits. Sending a signed document to a customer is a separate send that goes through 16.1. And no document is ever deleted: a wrong one is voided, so document numbers never skip.
+
+### 16.4 Staff work in a chat workspace, and approve nothing
+
+Two staff members handle the human-food side: one on customers and sales, one on receiving, weighing, delivery and quality. Since 14 December they work with the company bot in **Pumble**, a team chat workspace, which replaced an earlier set-up over email.
+
+- They do field work and talk to customers. They tell the bot what a customer needs, send photos of weigh tickets, and report deliveries. The AI may prepare drafts of a quotation, sales order or purchase order from what they write. Every document is still decided by me.
+- They approve nothing: no signing, no sending to customers, no autonomy of their own. That switch is off in code and comes back only on a new order from me.
+- They see nothing of the animal-feed business, in the bot, in files or in mail. That is a code gate on every path, not a line in a prompt. They have no ERPNext account.
+- The food line earns autonomy separately from feed. A food document never signs under a feed switch. It needs its own run of 20 clean documents, counted from 15 December, and money out, receipts and credit notes on the food side stay with me. The one exception is the delivery note, which follows the same rule as feed: the system fixes the data and signs it.
+- Pumble itself is used as it comes. Everything of ours lives in our own code behind its standard bot API and signed webhooks.
 
 ## 17. Backups, restore drills and the 30-day handover
 
@@ -632,27 +695,28 @@ Two kinds of attack matter here: someone breaking into the server, and someone's
 
 Every AI on the system reads from the same rules, kept in layers so each rule has one home:
 
-| Layer | What it holds | Size on 17 December |
+| Layer | What it holds | Size on 20 December |
 |---|---|---|
-| **Core rules** | The laws: the human floor, the company facts, who may sign what, what never to do. One file, versioned, loaded into every session. Its master copy is in the file store, and the other copies are synced from it. | Version 3.49, 118 lines |
+| **Core rules** | The laws: the human floor, the company facts, who may sign what, what never to do. One file, versioned, loaded into every session. Its master copy is in the file store, and the other copies are synced from it. | Version 3.53, 120 lines |
 | **Playbooks** | Procedures: how to issue a sales document, draft a LINE reply, close system work, handle an emergency | 16, also served as MCP skills (section 8.2) |
 | **Path rules** | Engineering rules that load only when a matching file is opened: Python, shell scripts, Docker and deploy, git commits, secrets, checks, test lanes, tools first | 8 |
 | **Project files** | One instruction file per repository for AI coding agents | 7 |
-| **Shared memory** | Agreements and lessons (section 6) | about 950 notes in Code's notebook alone |
+| **Shared memory** | Agreements and lessons (section 6) | 953 notes at the top of Code's notebook alone |
 
-A rule written only in a prompt gets ignored on a busy day. So where a mistake repeated, the rule moved into code. Claude Code sessions on the server run 12 hook scripts. Some examples:
+A rule written only in a prompt gets ignored on a busy day. So where a mistake repeated, the rule moved into code. Claude Code sessions on the server run 15 hook commands across 7 hook events. Some examples:
 
 - **Wait guard.** Blocks a session from looping forever while waiting on something. Before it, three such loops were found, the oldest five days old.
 - **Owner-confirm guard.** Stops the AI from typing my confirmation words itself on a send, sign, money or stock action.
 - **Closeout.** Stops a chat ending without saying what is still open. It was built after I had to ask "what's left?" in 106 of 388 chats.
 - **Database names.** When a query guesses a wrong table or column name, the real names are shown at once. In a 14-day sample, 64 of 851 direct queries had guessed wrong.
 - **Draft lane, tool first and memory guard.** These block a script that would create outbound drafts without the right label, new drawing code where an installed tool exists, and edits that would push the memory index past the size Claude Code loads.
+- **Compact carry.** When a long session is compacted, a hook reads the owner's messages and the deploys run straight from the transcript and adds them to the summary, so a model's summary cannot quietly drop an order.
 
 Two further checks keep the written rules honest. A daily drift check flags any rule file that still talks about something retired as if it were alive. The trigger was an instruction file telling AIs to alert a chat channel removed a month earlier. A deploy gate fails if code calls a retired channel.
 
 ## 19. Testing before changes go live
 
-- **One deploy script with gates.** Code for the core services goes live only through one deploy script. It refuses to start while the working tree has uncommitted changes, builds the images from the commit, and runs the full self-test suite in a throwaway container before touching anything in production. The last passing deploy on 15 December ran **6,446 self-test checks and 461 tray checks with no failures** and took 27 minutes. The pass floor is the previous passing count minus two, so a check cannot quietly disappear.
+- **One deploy script with gates.** Code for the core services goes live only through one deploy script. It refuses to start while the working tree has uncommitted changes, builds the images from the commit, and runs the full self-test suite in a throwaway container before touching anything in production. The last passing deploy on 20 December ran **7,187 self-test checks and 461 tray checks with no failures** and took about 13 minutes (27 on 15 December): a fast pre-check of compile errors and wiring now runs before the build, and the end-to-end lanes run in parallel copies. The pass floor is the previous passing count minus two, so a check cannot quietly disappear.
 - **A lock against collisions.** Two deploys that overlapped in July 2026 swapped the containers twice in the middle of a scheduled job. Each deploy script now takes a file lock (`flock`) first. A second deploy waits in a queue or exits; it never runs alongside. The lock belongs to the running process, so a crash releases it and cannot leave a stale lock behind.
 - **CI on every push.** Every push to the local Forgejo server runs the checks that need no live production, in a runner with no internet and no Docker access, plus the gitleaks scan. From 8 to 15 December there were 148 runs: 133 passed and 15 failed. Since 24 November a commit that passes CI deploys itself through the same deploy script.
 - **What the gates stopped.** From 8 to 15 December the deploy script recorded 34 passing deploys and 33 that a failing check stopped. It also refused 62 attempts at the door because another session had uncommitted files (most were automatic retries every 20 minutes), and skipped 21 as already live.
@@ -666,7 +730,7 @@ Thousands of structural checks can be green while an invoice still cannot go out
 - The ERPNext database and Postgres are copied into throwaway databases with their own app container. LINE, email and file uploads are replaced by recorders. Temporal is off in the copy, and the network is limited to an allow list. After the run, a leak check searches the live system for the run's tag to prove nothing escaped.
 - It walks the sales chain (quotation to receipt, with the organic certificate), the purchase chain (order, goods receipt with lot, supplier bill, payment voucher), partial payments, credit notes, the 1% withholding tax, corrections and voids, stock and contract mixing, LINE and email intake, the drop inbox, the approval desk, self-signing across 11 document kinds, PDFs of every document type, and report totals checked against the books.
 - A registry must list every tool that writes and every kind of Temporal job, either as a lane in this test or as "not yet" with a reason. A new write path cannot slip in untested without someone writing down why.
-- It runs at 01:05 Thai time as a Temporal job, 58 runs so far. Since 16 December it runs in three parallel copies. The run that night passed 28 of 28 lanes in about half an hour, down from about an hour run one after another. The lanes that need a large model (LINE and email) take turns, one each Monday, inside an API budget I capped at USD 1 a month.
+- It runs at 01:05 Thai time as a Temporal job (58 runs by 15 December). Since 16 December it runs in three parallel copies. The run that night passed 28 of 28 lanes in about half an hour, down from about an hour run one after another. The lanes that need a large model (LINE and email) take turns, one each Monday, inside an API budget I capped at USD 1 a month.
 - On its first rounds it caught real faults the other checks had missed. A delivery note could not be signed because the lot picker ignored stock reservations, and a document drafted from email lost its document number.
 
 ### 19.2 Keeping everything up to date by itself
@@ -710,19 +774,19 @@ The cash cost is small. The real cost is my time, covered in the next section.
 
 ### 21.1 Overbuilding
 
-When an AI writes the code, building feels free, so it gets built. On 15 December:
+When an AI writes the code, building feels free, so it gets built. On 20 December:
 
 | Measure | Value |
 |---|---:|
-| Python in the main repository | 318,499 lines in 793 files (47,340 of them tests) |
-| Python in the scripts repository | 86,097 lines |
-| Commits to the main repository in the last 8 weeks | 1,615 |
-| Scheduled jobs | 118 |
-| Tools registered for the AI | 163 |
+| Python in the main repository | 333,023 lines in 855 files (79,751 of them tests) |
+| Python in the scripts repository | 91,609 lines |
+| Commits to the main repository in the last 8 weeks | 1,585 |
+| Scheduled jobs | 117 |
+| Tools registered for the AI | 164 |
 | Daily tray checks | ~110 |
-| Long-lived containers | 55 |
+| Long-lived containers | 51 |
 
-A business that changes slowly does not need 1,615 commits in eight weeks. A solo founder renting a dozen SaaS tools would never get here: the bills and the vendors would say no first. With an AI builder that never gets tired, nothing says no except me.
+A business that changes slowly does not need 1,585 commits in eight weeks. A solo founder renting a dozen SaaS tools would never get here: the bills and the vendors would say no first. With an AI builder that never gets tired, nothing says no except me.
 
 The countermeasure is a rule: **cut before adding.** A new scheduled job, tray check, AI tool or alert channel can only be added after retiring one in the same pile that carried no real work for 30 days. The first review, in October, looked at 119 jobs, 119 tray checks and 115 tools. It retired 3 jobs, 7 orphaned schedules, 3 tray checks and 6 tools. That is a start, and a small one. The next review is due in January.
 
@@ -770,9 +834,23 @@ One limit: the counter reads Claude Code session logs. Since I moved day-to-day 
 5. Use one channel for alerts, with levels decided by code.
 6. Restore your backups every month and check the business content, not the exit code.
 7. Measure your own hours.
+8. Let the AI on your phone hand a well-defined job to an agent on the server, get the answer back as a short packet, and rate it, so you can see where the agent falls short before building more.
+
+## 23. Open-source parts (staged, not yet public)
+
+Some patterns in this system are general enough to share. They have been rewritten as small, generic code with no company data and are kept on a separate branch, `oss-staging`, which has **not** been pushed. They become public only when I approve. What would be published:
+
+| Part | What it does |
+|---|---|
+| Send gate | The two-call draft-then-confirm pattern from section 16.1: a draft ledger, a hash of the arguments, one use, a one-hour expiry, a ten-second minimum, required confirmation words and an audit row for every step. SQLite schema included. |
+| Record-then-replay bridge | The event-agent pattern from section 3: reads run live, writes are recorded as drafts and replayed only after a person approves. |
+| Claude Code hooks | Wait guard (no endless polling loops), compact carry (orders survive compaction), database schema hint (real table and column names on a wrong guess), memory index guard (keeps the index under the size the CLI loads) and an owner-typed-confirm guard (the AI cannot type the person's confirmation itself). |
+| Tests | A test suite for each part. |
+
+Everything is under the MIT licence, like this repository.
 
 ---
 
 *Pongpetch Corporation Company Limited · Driving the Organic Industry · info@pongpetch.com*
 
-*This document describes a working system as of 15 December 2026. It contains no code, credentials, hostnames or customer data.*
+*This document describes a working system as of 20 December 2026. It contains no code, credentials, hostnames or customer data.*
