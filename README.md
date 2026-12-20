@@ -28,7 +28,7 @@ This repository contains documentation only. There is no code here. It describes
 20. [Costs](#20-costs)
 21. [Lessons](#21-lessons)
 22. [If you want to build something like this](#22-if-you-want-to-build-something-like-this)
-23. [Open-source parts (staged, not yet public)](#23-open-source-parts-staged-not-yet-public)
+23. [Open-source parts: OwnersWord](#23-open-source-parts-ownersword)
 
 ---
 
@@ -836,16 +836,16 @@ One limit: the counter reads Claude Code session logs. Since I moved day-to-day 
 7. Measure your own hours.
 8. Let the AI on your phone hand a well-defined job to an agent on the server, get the answer back as a short packet, and rate it, so you can see where the agent falls short before building more.
 
-## 23. Open-source parts (staged, not yet public)
+## 23. Open-source parts: OwnersWord
 
-Some patterns in this system are general enough to share. They have been rewritten as small, generic code with no company data and are kept on a separate branch, `oss-staging`, which has **not** been pushed. They become public only when I approve. What would be published:
+Some patterns in this system are general enough to share. They have been rewritten as small, generic code with no company data and published on 20 December 2026 in the [`ownersword/`](ownersword/) folder of this repository, under the name **OwnersWord**: guardrails that keep AI agents from acting without the owner's own word. What it contains:
 
 | Part | What it does |
 |---|---|
 | Send gate | The two-call draft-then-confirm pattern from section 16.1: a draft ledger, a hash of the arguments, one use, a one-hour expiry, a ten-second minimum, required confirmation words and an audit row for every step. SQLite schema included. |
 | Record-then-replay bridge | The event-agent pattern from section 3: reads run live, writes are recorded as drafts and replayed only after a person approves. |
 | Claude Code hooks | Wait guard (no endless polling loops), compact carry (orders survive compaction), database schema hint (real table and column names on a wrong guess), memory index guard (keeps the index under the size the CLI loads) and an owner-typed-confirm guard (the AI cannot type the person's confirmation itself). |
-| Tests | A test suite for each part. |
+| Tests | A test suite for each part (82 tests, standard library plus pytest). |
 
 Everything is under the MIT licence, like this repository.
 
