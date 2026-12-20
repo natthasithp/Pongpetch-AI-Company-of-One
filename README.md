@@ -50,7 +50,7 @@ flowchart LR
 
   subgraph VM["One VM"]
     IN["Intake<br/>webhooks + polling"]
-    T["Temporal<br/>~117 schedules + workflows"]
+    T["Temporal<br/>~118 schedules + workflows"]
     EA["Event agent<br/>Claude via Agent SDK"]
     API["Agents API<br/>164 tools · gates in code"]
     ERP[("ERPNext<br/>source of truth")]
@@ -90,7 +90,7 @@ flowchart LR
 |---|---|---|
 | **ERPNext** | Quotations, sales orders, invoices, delivery notes, receipts, purchase orders, goods receipts, supplier bills, stock, general ledger, item prices | The only place prices and stock are read from. The AI may change data, custom fields and print formats. It may not change ERPNext's code, schema or doctypes. |
 | **Agents API** | One Python service that exposes the company's tools: 164 registered on 20 December. My MCP connector is offered 103 of them, 57 by name and 46 through a search-then-call pair (section 8) | Every tool call passes through one dispatcher, which is where the gates in section 16 live. |
-| **Temporal** | Durable workflows and every scheduled job | 117 schedules registered on 20 December. New recurring jobs must go on Temporal. A metric alert fires if anything is scheduled outside it. |
+| **Temporal** | Durable workflows and every scheduled job | 118 schedules on 20 December (115 running, 3 paused). New recurring jobs must go on Temporal. A metric alert fires if anything is scheduled outside it. |
 | **Event agent** | When a LINE message, email or dropped file arrives, Claude prepares the whole response: documents, reply, next steps | It runs read-only. Writes are recorded, not executed (section 3). |
 | **Postgres** | Draft ledger, approval history, audit log, tickets for tray cards and older system work | New system tickets live in a local Forgejo repository. Business tickets live in ERPNext. |
 | **Knowledge vault** | Markdown notes shared by every AI on the system | 5,308 notes on 20 December, searched with Meilisearch hybrid search (section 6). |
@@ -781,7 +781,7 @@ When an AI writes the code, building feels free, so it gets built. On 20 Decembe
 | Python in the main repository | 333,023 lines in 855 files (79,751 of them tests) |
 | Python in the scripts repository | 91,609 lines |
 | Commits to the main repository in the last 8 weeks | 1,585 |
-| Scheduled jobs | 117 |
+| Scheduled jobs | 118 (3 paused) |
 | Tools registered for the AI | 164 |
 | Daily tray checks | ~110 |
 | Long-lived containers | 51 |
