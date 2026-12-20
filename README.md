@@ -28,7 +28,7 @@ This repository contains documentation only. There is no code here. It describes
 20. [Costs](#20-costs)
 21. [Lessons](#21-lessons)
 22. [If you want to build something like this](#22-if-you-want-to-build-something-like-this)
-23. [Open-source parts: OwnersWord](#23-open-source-parts-ownersword)
+23. [Open-source parts: OwnersWord, OwnersAsk and MailThread](#23-open-source-parts-ownersword-ownersask-and-mailthread)
 
 ---
 
@@ -38,7 +38,7 @@ ERPNext holds every business document and is the only source of truth for prices
 
 ## 2. Architecture
 
-Everything runs on one ARM virtual machine (4 cores, 24 GB RAM) on a cloud free tier. On 20 December it ran 51 long-lived containers managed by Docker Compose (55 on 15 December; the difference is services retired that week).
+Everything runs on one ARM virtual machine (4 cores, 24 GB RAM) on a cloud free tier. On 20 December it ran 49 long-lived containers managed by Docker Compose (55 on 15 December; the difference is services retired that week).
 
 ```mermaid
 flowchart LR
@@ -730,7 +730,7 @@ Thousands of structural checks can be green while an invoice still cannot go out
 - The ERPNext database and Postgres are copied into throwaway databases with their own app container. LINE, email and file uploads are replaced by recorders. Temporal is off in the copy, and the network is limited to an allow list. After the run, a leak check searches the live system for the run's tag to prove nothing escaped.
 - It walks the sales chain (quotation to receipt, with the organic certificate), the purchase chain (order, goods receipt with lot, supplier bill, payment voucher), partial payments, credit notes, the 1% withholding tax, corrections and voids, stock and contract mixing, LINE and email intake, the drop inbox, the approval desk, self-signing across 11 document kinds, PDFs of every document type, and report totals checked against the books.
 - A registry must list every tool that writes and every kind of Temporal job, either as a lane in this test or as "not yet" with a reason. A new write path cannot slip in untested without someone writing down why.
-- It runs at 01:05 Thai time as a Temporal job (58 runs by 15 December). Since 16 December it runs in three parallel copies. The run that night passed 28 of 28 lanes in about half an hour, down from about an hour run one after another. The lanes that need a large model (LINE and email) take turns, one each Monday, inside an API budget I capped at USD 1 a month.
+- It runs at 01:05 Thai time as a Temporal job (58 runs by 15 December; Temporal keeps the last 18, from 2 to 20 December, and 5 of them passed every lane). Since 16 December it runs in three parallel copies. The run that night passed 28 of 28 lanes in about half an hour, down from about an hour run one after another. The lanes that need a large model (LINE and email) take turns, one each Monday, inside an API budget I capped at USD 1 a month.
 - On its first rounds it caught real faults the other checks had missed. A delivery note could not be signed because the lot picker ignored stock reservations, and a document drafted from email lost its document number.
 
 ### 19.2 Keeping everything up to date by itself
@@ -783,8 +783,8 @@ When an AI writes the code, building feels free, so it gets built. On 20 Decembe
 | Commits to the main repository in the last 8 weeks | 1,585 |
 | Scheduled jobs | 118 (3 paused) |
 | Tools registered for the AI | 164 |
-| Daily tray checks | ~110 |
-| Long-lived containers | 51 |
+| Daily tray checks | 113 |
+| Long-lived containers | 49 |
 
 A business that changes slowly does not need 1,585 commits in eight weeks. A solo founder renting a dozen SaaS tools would never get here: the bills and the vendors would say no first. With an AI builder that never gets tired, nothing says no except me.
 
@@ -836,9 +836,15 @@ One limit: the counter reads Claude Code session logs. Since I moved day-to-day 
 7. Measure your own hours.
 8. Let the AI on your phone hand a well-defined job to an agent on the server, get the answer back as a short packet, and rate it, so you can see where the agent falls short before building more.
 
-## 23. Open-source parts: OwnersWord
+## 23. Open-source parts: OwnersWord, OwnersAsk and MailThread
 
-Some patterns in this system are general enough to share. They have been rewritten as small, generic code with no company data and published on 20 December 2026 as their own repository, **[OwnersWord](https://github.com/natthasithp/OwnersWord)**: guardrails that keep AI agents from acting without the owner's own word. It holds the send gate from section 16.1, the record-then-replay bridge from section 3, five Claude Code guard hooks and a test suite, under the MIT licence.
+Some patterns in this system are general enough to share. They have been rewritten as small, generic code with no company data and published as their own repositories, all under the MIT licence.
+
+**[OwnersWord](https://github.com/natthasithp/OwnersWord)** (`pip install ownersword`, first published 20 December 2026): guardrails that keep AI agents from acting without the owner's own word. It holds the send gate from section 16.1, the record-then-replay bridge from section 3, Claude Code guard hooks and a test suite, standard library only. Version 0.2.0 adds four hooks to the first five: `context_handoff` (past a context-size threshold, the agent writes a hand-off note and suggests a fresh session), `tool_first` (a script for a job that an installed tool already does is denied unless it says why the tool fails), `done_needs_proof` (a final "done" after code changed, with nothing run to check it, is blocked once) and `dead_dependency_guard` (code or commands that bring back a retired host, library or command are denied, with what to use instead).
+
+**[OwnersAsk](https://github.com/natthasithp/OwnersAsk)** (`pip install ownersask`): an expensive agent hands a whole task to a cheaper model and gets back one small, capped packet with the answer, the missing facts, how sure the worker is and any drafts. The worker has no tools, so every draft comes back marked as not executed, and the daily dollar cap is LiteLLM's own per-key budget. Each result can be rated good or poor, and a weekly report shows which task types need a better route. It is the hand-off from lesson 8 above.
+
+**[MailThread](https://github.com/natthasithp/MailThread)**: a self-hosted mail app for the browser and the phone home screen that shows mail as one chat per person, over ordinary JMAP, IMAP or POP3 accounts. Docker image: `ghcr.io/natthasithp/mailthread:0.9.0`.
 
 ---
 
