@@ -8,7 +8,7 @@ This repository contains documentation only. There is no code here. It describes
 
 1. [Design in one paragraph](#1-design-in-one-paragraph)
 2. [Architecture](#2-architecture)
-3. [How work comes in](#3-how-work-comes-in)
+3. [How work comes in](#3-how-work-comes-in) (3.1 Pocket voice recordings)
 4. [Bells and approval rounds](#4-bells-and-approval-rounds)
 5. [Two places to work: Duet and Code](#5-two-places-to-work-duet-and-code)
 6. [Memory](#6-memory)
@@ -150,6 +150,19 @@ The bridge the agent talks to is a small MCP server over stdio. Read tools run a
 
 On 15 December the LINE, mail and dropped-file lanes ran on the event agent. Each lane has an on/off switch that only an order from me may flip, and switching a lane off brings back the older hand-written code path. The agent runs on a small model by default, with a daily spend cap of USD 1.50. In the 24 hours before this was written it handled 11 events, with none failed or stuck.
 
+### 3.1 My own voice recordings: Pocket
+
+I carry a **Pocket** voice recorder, and the same event agent reads what I record. The path, as built on 21 December:
+
+- **Webhook.** Pocket calls `/webhooks/pocket` when a recording is ready. The request carries an HMAC-SHA256 signature over the timestamp and the raw body. A bad signature, or a timestamp more than ten minutes away from the server clock, is refused. Without keys on the server the webhook answers 503 and does nothing.
+- **Poll as a backstop.** A Temporal job every 15 minutes lists the last two days of recordings and takes in any it has not seen. Both paths are idempotent on the recording id, and a heartbeat monitor watches the poll.
+- **Storage.** Each recording gets a row in a `pocket_recordings` table. The transcript (JSON) and the audio (MP3) go to the company file store under `2-office/24-voice/`: `241-recordings` for work and `249-private` for anything I mark as private. The pre-signed audio address is never written to a log.
+- **Triage without AI.** A short spoken word in the first ten seconds sets the route: private, quotation, appointment or phone call. Without one, keywords in Pocket's own summary decide (quotation, appointment, agreement). A private recording, or one with no route, is stored and goes no further.
+- **The voice lane.** A work recording becomes one event on the event agent's `voice` lane, with record-only tools like every other lane and the same tool profile as my own questions to the agent. The lane has its own model and its own daily cap of USD 2, and it can be switched only by an order from me that names it: a switch for "all lanes" never touches it. With the switch off, what the agent would have done is written to the recording's row and nothing rings. With it on, the result is one bell to me.
+- **Staff never see it.** Nothing from a recording becomes an ERPNext to-do or a chat message to staff, and nothing writes to the calendar.
+
+45 self-test checks cover this path: the signature, replay, the spoken-word routes, idempotence, the private folder and the lane switch.
+
 ## 4. Bells and approval rounds
 
 I hear from the system through one line of text on the phone, delivered by a self-hosted Bark push server. Tapping it opens Duet (section 5) at the story it belongs to. If the push fails, the same line goes out by email.
@@ -230,20 +243,17 @@ The rule is one fact, one home. Prices and documents live in ERPNext. Work in pr
 
 A model's training ends at a date, and the tools on the server keep changing after it. So the system keeps its own reading list and reads it every night.
 
-- **Official manuals of every tool we run.** A registry lists each off-the-shelf tool on the server (the workflow engine, the database, the web server, the cloud provider, the messaging API and so on) with the address of its official documentation. On 20 December it listed 52 tools in use and 20 retired ones. A nightly audit at 23:30 Thai time re-fetches a manual when the tool's container image has changed (at most once a week per tool) or every 30 days for tools without a container, at most four per night. A new container whose image names its source repository is added to the registry by itself. A tool that has not been in use for 14 days moves to the archive, unless more than a quarter of the tools seem to disappear at once, which is treated as a fault in the check rather than a mass retirement. Three failed fetches in a row put a note in the daily tray. The ERPNext manual alone is 759 files. The rule for every AI: read the tool's folder before touching the tool.
+- **Official manuals of every tool we run.** A registry lists each off-the-shelf tool on the server (the workflow engine, the database, the web server, the cloud provider, the messaging API and so on) with the address of its official documentation. On 21 December it listed 52 tools in use and 21 retired ones; Pocket's manual is among them. A nightly audit at 23:30 Thai time re-fetches a manual when the tool's container image has changed (at most once a week per tool) or every 30 days for tools without a container, at most four per night. A new container whose image names its source repository is added to the registry by itself. A tool that has not been in use for 14 days moves to the archive, unless more than a quarter of the tools seem to disappear at once, which is treated as a fault in the check rather than a mass retirement. Three failed fetches in a row put a note in the daily tray. The ERPNext manual alone is 759 files. The rule for every AI: read the tool's folder before touching the tool.
 - **Articles.** A reading queue runs at 04:35 Thai time. It is given search queries, never addresses: only pages that a real search returns from trusted domains are read. A low-cost model writes a summary note and a second model checks it against the page, at about a tenth of a US cent per page. On 20 December there were 2,604 web notes in the vault. A scout looks for new sources nightly for articles and weekly for books.
 - **Books into skills.** At 02:00 Thai time a book-to-skill pipeline turns a business or technical book into a skill the AIs can load. It has three gates: every quotation must appear word for word in the book, at least 90% of the chapters must be covered, and each chapter must give at least three points. On 20 December there were 25 such skills and 417 book notes. The same notes feed a voice lane that reads Thai summaries aloud to me.
 - **Know-how I approve.** Once a month the system may propose up to five new working rules drawn from what it read and from how work actually went. Each comes as a ticket, and only the ones I approve are added to the playbook that every AI reads before planning, costing or negotiating.
 - **Watchers.** Small jobs follow Anthropic's own release notes, look for an off-the-shelf tool that could replace something we built, watch public notices on organic standards, feed regulations and export markets for changes that concern the company, and scan outside skills for unsafe content before any is used.
 
-### 6.2 Meetings: Granola
+### 6.2 Meetings and voice notes
 
-Meetings are recorded with **Granola**, used from the Claude app through Granola's own connector, on its free plan (30 days of history). There is no server code for it. The rule, agreed on 20 December and stored in the vault, is narrow:
+Online meetings are recorded with the **Pocket** desktop app, and in person with the Pocket recorder; both reach the server by the path in section 3.1. Older meetings recorded with **Granola** can still be read from the Claude app through Granola's own connector. The AI may read and summarize them and never writes anything back to Granola.
 
-- The AI may read and summarize meetings. It never writes anything back to Granola.
-- Only **decisions and action items** are saved to the vault, each as a short note. Transcripts are never saved, and neither are long summaries.
-
-Today this is enforced by the rule alone, not by code, and no meeting note had been saved by 20 December.
+The rule for the vault, agreed on 20 December, is narrow: only **decisions and action items** from a meeting are saved, each as a short note. Transcripts and long summaries are never saved to the vault.
 
 ## 7. AI models in tiers
 
@@ -452,14 +462,17 @@ Organic certification needs every lot to be traceable from the supplier's certif
 
 The company is VAT-registered, but animal feed and agricultural goods are VAT-exempt, so every document carries a VAT amount of zero. The only withholding tax is 1% on transport, filed and paid on the same day as the transport payment. In practice the company owes the Revenue Department nothing between filings.
 
-**Full e-Tax from 1 January 2027.** I decided on 17 October 2026 to move receipts to electronic tax documents (e-Tax Invoice & e-Receipt):
+I decided on 17 October 2026 to move receipts to electronic tax documents (e-Tax Invoice & e-Receipt). The rules I set:
 
-- A receipt becomes a signed XML file to the Thai government standard. A credit note issued after payment becomes an electronic credit note pointing at that receipt. A credit note issued before payment stays on paper.
-- The code to build, validate (against the official schema and rules) and sign these files was finished in October and passes on the company's real documents: 39 of 39 past receipts validated. Eleven e-Tax checks run on every deploy.
-- At go-live the receipt also changes signing rules. Today I sign every receipt. From go-live a receipt is signed by the system on conditions checked in code, like an invoice, and the electronic receipt is created and signed in the same step.
-- Upload to the Revenue Department is a manual monthly web upload, due by the 15th of the following month.
+- A receipt becomes a signed XML file to the Thai government standard (document type T03, VAT-exempt lines taxed as FRE). A credit note issued after payment becomes an electronic credit note pointing at that receipt. A credit note issued before payment stays on paper. A buyer without a tax number is written as "other, N/A".
 
-The last status note (October 2026) lists what was still open before go-live: buying the signing certificate, registering with the Revenue Department (which is approved on the day it is filed), wiring the signing into the live document flow, keeping the XML files for five years in the file store, and a reminder before each monthly upload. This document does not claim those are done.
+What the code does, in one module:
+
+- It reads a receipt or credit note from ERPNext, builds the XML, and validates it against the official schema and rule files published by the government's electronic transactions agency.
+- It signs the file (XAdES-BES with a signing time) and verifies the signature.
+- It reads only. It writes nothing to ERPNext or to the file store, and no document flow calls it.
+
+On 21 December all 50 submitted receipts in ERPNext built and validated, 50 of 50. Eleven e-Tax self-test checks run on every deploy: address codes, buyer tax numbers, building, validating, signing and verifying with a test certificate.
 
 ## 12. Company files
 
@@ -580,7 +593,7 @@ Signing works by a related but different rule. A document kind is listed in a re
 | Sales order | paused | Passes ERPNext's checks against the quotation. |
 | Purchase order | paused | Drafted from a signed purchase request. Supplier and price follow the last quote or order. |
 | Credit note | earned (20 in a row) | Matches goods actually returned. Streak today: 4. |
-| Receipt | never, for now | I sign every receipt until full e-Tax goes live on 1 January 2027. |
+| Receipt | never | I sign every receipt. |
 
 Quotation, sales order and purchase order show "paused" because each one was switched on and then switched off by the system itself. When I cancel a document the system signed, that kind stops signing for two hours, then switches off and stays off until I turn it back on. A cancellation I mark as a business change does not count. If the cancellation history cannot be read, nothing signs.
 
