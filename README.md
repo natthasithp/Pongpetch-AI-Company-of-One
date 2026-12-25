@@ -8,7 +8,7 @@ This repository contains documentation only. There is no code here. It describes
 
 1. [Design in one paragraph](#1-design-in-one-paragraph)
 2. [Architecture](#2-architecture)
-3. [How work comes in](#3-how-work-comes-in) (3.1 Voice recordings, on trial)
+3. [How work comes in](#3-how-work-comes-in)
 4. [Bells and approval rounds](#4-bells-and-approval-rounds)
 5. [Two places to work: Duet and Code](#5-two-places-to-work-duet-and-code)
 6. [Memory](#6-memory)
