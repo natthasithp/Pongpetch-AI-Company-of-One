@@ -23,7 +23,7 @@ do not approve transactions. The design assumes that an incorrect document or a 
 | drafting, checking and publication of weekly posts | |
 | nightly tests, repairs, updates, backups and monthly restore drills | |
 
-Terms used in this documentation:
+## Terminology
 
 | Term | Definition |
 |---|---|

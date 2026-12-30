@@ -11,6 +11,29 @@
 
 The controls are implemented predominantly in code and do not rely on the judgment of a model.
 
+### Assumptions
+
+- The server and the accounts of the owner are not under the control of an attacker.
+- A model may follow any instruction contained in the text it reads.
+- AI providers and the tracing service handle data according to their terms.
+
+### Guarantees
+
+Under these assumptions, the design provides the following properties:
+
+- Text from a third party cannot authorize an action that requires an order.
+- An order authorizes one draft with fixed arguments. The draft executes at most once and expires after 24 hours.
+- Payments and stock movements cannot obtain permission through earned autonomy.
+- No document is signed automatically without a decision of the policy engine.
+
+### Residual capabilities of an attacker
+
+| Position of the attacker | Possible effect |
+|---|---|
+| sender of a message | can influence the content of a draft; detection then depends on the automatic checks and the review by the owner |
+| access to an AI provider or the tracing service | can read the text of model calls |
+| control of the server | can bypass all controls described on this page |
+
 ## Handling of third-party text
 
 Third-party text is treated as data and never as an instruction.
