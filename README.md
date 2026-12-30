@@ -2,7 +2,7 @@
 
 ## Abstract
 
-Company-of-One is the operations system of Pongpetch Corporation Company Limited, a trading company in Thailand in which one person performs all office functions.
+Company-of-One is the operations system of Pongpetch Corporation Company Limited, a trading company in Thailand that is run by one person and has no employees.
 Language models read incoming messages, prepare replies and business documents, and maintain the system itself. Deterministic code and a policy engine decide which of the
 prepared actions may be executed. Payments, stock movements, signatures and messages to third parties require an order typed by the owner. Exceptions are defined per
 action type; the conditions for documents are verified on every document. The system runs on a single server, uses ERPNext as the system of record and Temporal for durable execution, and
@@ -11,8 +11,8 @@ the known limitations. It contains no source code; reusable components are [publ
 
 ## Scope
 
-The company sells animal feed and human food, conventional and organic, and purchases per order without holding stock. Two employees serve food customers in the field and
-do not approve transactions. The design assumes that an incorrect document or a message to the wrong recipient is more costly than a delayed one.
+The company sells animal feed and human food, conventional and organic, and purchases per order without holding stock. The design assumes that an incorrect document or a
+message to the wrong recipient is more costly than a delayed one.
 
 | In scope | Out of scope |
 |---|---|
@@ -28,7 +28,7 @@ do not approve transactions. The design assumes that an incorrect document or a 
 
 | Term | Definition |
 |---|---|
-| owner | the single person with approval authority |
+| owner | the only person in the company; holds the sole approval authority |
 | draft | a stored, unexecuted action with fixed arguments and a number |
 | order | a text typed by the owner that authorizes one specific draft |
 | gate | code that blocks an action unless its conditions are met |
