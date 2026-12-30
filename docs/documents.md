@@ -1,48 +1,48 @@
-# Documents, lots, tax documents and files
+# Documents and lots
 
 [Back to the main page](../README.md)
 
-Every sale and purchase is a chain of ERPNext documents, each linked to the one before.
+## Document chains
 
-| Chain | Documents |
+Every sale and purchase is a chain of ERPNext documents. Each document references its predecessor.
+
+| Chain | Sequence |
 |---|---|
-| Sales | quotation → sales order → invoice → delivery note, with the organic certificate where needed → receipt |
-| Purchase | purchase order → goods receipt, where the lot number begins → supplier bill → payment voucher |
+| Sales | quotation → sales order → invoice → delivery note, with organic certificate where required → receipt |
+| Purchase | purchase order → goods receipt (creates the lot number) → supplier bill → payment voucher |
 
-When a document is signed, the system drafts the next one and the message that carries it to the customer.
+Signing a document causes the system to draft the next document and the message that delivers it to the customer.
 
-## Invoicing by weight
+## Weight-based invoicing
 
-Feed and grain are sold by the kilogram, and what really arrives is known only after the truck was weighed. So the invoice takes the delivered weight. A goods
-receipt takes its quantity from the weighbridge ticket at the origin. It may go over the order only with such a ticket and only up to a fixed limit, and one
-ticket is good for one receipt.
+Feed and grain are sold by the kilogram, and the delivered quantity is determined by weighing the truck. The invoice therefore uses the delivered weight. A goods receipt uses the quantity on the weighbridge ticket
+issued at the origin. The quantity may exceed the order only if such a ticket exists and only up to a fixed limit. Each ticket is valid for one receipt.
 
 ## Lots and item codes
 
-Organic certification needs every lot to be traceable from the supplier's certificate to the delivery, and the records to be kept for five years.
+Organic certification requires traceability of every lot from the supplier certificate to the delivery, and retention of the records for five years.
 
-- An item code has four digits. Organic items count up from 0 and conventional ones down from 9, so the two versions of a product stand side by side. Old codes
-  are translated.
-- A lot number has 12 digits: the kind of purchase, year and month, the item code and a running number. If the supplier's certificate cannot be read, the lot
-  gets the more cautious digit.
-- A delivery takes the lot that was bought for that job. What is missing is filled from the lot that expires first, and when it is not clear which lot it was,
-  the system asks.
+| Identifier | Format |
+|---|---|
+| Item code | four digits. Organic items are numbered upward from 0 and conventional items downward from 9, which places both variants of a product side by side. Retired codes are translated |
+| Lot number | 12 digits: purchase type, year and month, item code, sequence number. If the supplier certificate cannot be read, the more restrictive type digit is assigned |
+
+A delivery uses the lot purchased for that order. Missing assignments are filled with the lot that expires first. If the lot cannot be determined unambiguously, the system requests it from the owner.
 
 ## Electronic tax documents (e-Tax)
 
-One module turns a receipt or credit note from ERPNext into the XML of the Thai standard for electronic tax documents. It can:
+One module converts a receipt or credit note from ERPNext into the XML format of the Thai standard for electronic tax documents. Supported functions:
 
-- build a receipt (type T03) and a credit note (type 81), with VAT-exempt lines and buyers without a tax number
-- check the file against the official schema and rule files
-- sign it (XAdES-BES) and verify the signature
+- creation of receipts (type T03) and credit notes (type 81), including VAT-exempt lines and buyers without a tax number
+- validation against the official schema and rule files
+- signature (XAdES-BES) and signature verification
 
-It only reads. It writes nothing to ERPNext and sends nothing. The tests cover address codes, tax numbers, building, checking, signing and verifying, with a test
-certificate and made-up documents.
+The module has read-only access to ERPNext and transmits nothing. The tests cover address codes, tax numbers, creation, validation, signature and verification, using a test certificate and
+synthetic documents.
 
-## Files
+## File storage
 
-ERPNext holds the documents. Every other file (signed PDFs, certificates, slips, photos) is in one object store with a numbered folder layout. A small table
-translates Thai words into folders. Files that I drop into an inbox folder are picked up every ten minutes. A model reports what it reads in the file, and fixed code
-decides what kind of document it is.
+ERPNext stores the business documents. All other files (signed PDFs, certificates, payment slips, photographs) are stored in one object store with a numbered folder hierarchy. A lookup table maps Thai terms to
+folders. An inbox folder is processed every ten minutes: a model extracts the content of a file, and deterministic code assigns the document type.
 
-System files that leave the server are encrypted first. The upload is read back and compared, and only then is the local copy deleted.
+System files transferred off the server are encrypted first. The local copy is deleted only after the uploaded file has been read back and compared.

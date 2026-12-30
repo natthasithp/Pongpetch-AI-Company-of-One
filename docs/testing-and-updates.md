@@ -1,55 +1,58 @@
-# Tests, repairs and updates
+# Testing and updates
 
 [Back to the main page](../README.md)
 
-## Before a change goes live
+## Deployment
 
-One script puts code live. It refuses to start with uncommitted files, builds from the commit, runs the tests in a throw-away container and only then exchanges the
-running one. A file lock keeps two deploys from running at the same time. By day it picks the tests that belong to the change; the full round runs at night.
+All deployments use one script. It rejects uncommitted files, builds from the commit, runs the tests in a disposable container and replaces the running container only after they pass. A file lock serializes deployments. During
+the day the script selects the tests related to the change; the complete set runs at night.
 
-## At night
+## Nightly tests
 
-- **All tests** run on GitHub's machines, on a copy of the code without its history and with made-up names. If the scan of that copy finds anything real,
-  nothing is uploaded and the night counts as failed.
-- **Real work, end to end.** Another test walks business work through the real code on copies of the databases: quotation to receipt, order to payment,
-  partial payments, credit notes, corrections, stock, tax. Mail and chat are replaced by recorders.
-- **Do the tests notice a mistake?** Changed code for money, stock, signing and sending is made wrong on purpose. Where no test turns red, one is
-  missing.
+| Test | Method |
+|---|---|
+| Complete test set | runs on GitHub-hosted machines, on a copy of the code without history and with synthetic names. If the scan of the copy finds real data, nothing is uploaded and the run counts as failed |
+| Business scenarios | end-to-end execution of the production code on database copies: quotation to receipt, order to payment, partial payments, credit notes, corrections, stock, tax. Mail and chat are replaced by recorders |
+| Mutation tests | defects are introduced into changed code for money, stock, signing and sending. A defect that no test detects indicates a missing test |
 
-A night is not always green. On 28 December 2026 the full round passed. On 29 December the scan refused the upload, so it did not run, and two of the
-27 business walks failed.
+Results of two consecutive nights:
 
-## Repairs without me
+| Date | Result |
+|---|---|
+| 28 December 2026 | the complete test set passed |
+| 29 December 2026 | the complete test set did not run because the scan rejected the upload; 2 of 27 business scenarios failed |
 
-When a night, a job or a program fails, a Claude Code session is started to repair it. [OwnersFix](https://github.com/natthasithp/OwnersFix) judges the repair: old tests may
-only be added to, and named files need a person.
+## Automated repair
 
-- An ordinary repair goes live by itself once it passed.
-- A repair of money, stock or document code must also give the same result for past documents, made again on a copy.
-- A repair of signing, sending or permissions waits. I read a short summary in the app and type one line, and a program without AI puts it live.
+A failed nightly run, job or program starts a Claude Code session that prepares a repair. [OwnersFix](https://github.com/natthasithp/OwnersFix) evaluates the repair: existing tests may only be extended, and changes to protected files
+require a person.
+
+| Area of the repair | Additional condition | Release |
+|---|---|---|
+| General | none | automatic after passing |
+| Payments, stock, documents | identical results for past documents, recreated on a copy | automatic after passing |
+| Signing, sending, permissions | review of a summary by the owner | after an order typed by the owner, executed by a program without a model |
 
 ## Updates
 
-| What | How |
+| Subject | Method |
 |---|---|
-| Ready-made programs in containers | [OwnersUpdate](https://github.com/natthasithp/OwnersUpdate): finds the version, copies the data, updates, checks, goes back if needed |
-| ERPNext | tried on a copy of the real database first. A new major must be 30 days old, migrate twice on the copy and go back once |
-| Our own images and small job images | rebuilt with new libraries, tested, then exchanged |
-| Tools on the server, local models, Python packages | an updater for each kind |
+| Third-party containers | [OwnersUpdate](https://github.com/natthasithp/OwnersUpdate): version selection, data copy, update, check, restore on failure |
+| ERPNext | trial on a copy of the production database. A major version must be at least 30 days old, migrate twice on the copy and be reverted once |
+| Own images and job images | rebuilt with current libraries, tested, replaced |
+| Host tools, local models, Python packages | one updater per type |
 
-A new major of a Python library counts as tested only when the tests really call it, which [OwnersTrace](https://github.com/natthasithp/OwnersTrace) counts. I can hold
-a program at its version, and a guard reports every container that no updater looks after.
+A new major version of a Python library counts as tested only if the tests execute it, which is measured with [OwnersTrace](https://github.com/natthasithp/OwnersTrace). Programs can be pinned to a version. A guard reports every
+container that is not covered by an updater.
 
-## Weekly rounds
+## Improvement cycle
 
-Every weekday a Claude Code session looks for one thing to improve. The records of the system pick it: what costs the most time. A change has to be measured as
-better than what was there before, and it is counted again after four weeks. A change that fails its proof goes back by itself.
+On every weekday one Claude Code session examines one possible improvement, selected from operating records by the time it consumes. A change is retained only if measurements show an improvement over the previous state, and it is measured again after
+four weeks. A change whose proof fails is reverted automatically. The cycle has been in operation since the end of December 2026. The first runs ended without a change or with a proposal to the owner; no measured effect is available.
 
-We started this at the end of December 2026. The first rounds ended with "nothing to change" or with a proposal for me, so there is no result to show yet.
+New versions of the published packages follow the same process and are first deployed on this system as release candidates.
 
-New versions of our open-source packages go out the same way, first as a trial that runs here.
+## Limitations
 
-## Limits
-
-- Green tests say that what they look at works, nothing more.
-- New majors of ERPNext and Temporal are allowed to update themselves, but none has come since the rule was made.
+- A passed test is evidence only for the behavior it exercises.
+- Automatic major updates of ERPNext and Temporal are permitted, but none has occurred since the rule was introduced.

@@ -1,67 +1,72 @@
-# The app, the server and the tools between them
+# Interfaces
 
 [Back to the main page](../README.md)
 
-I work in the Claude app, with an assistant I call Duet. It reaches the company's tools over MCP. Orders, receivables, replies, documents and signatures are all done there.
+## Overview
+
+The owner interacts with the system through the Claude app. An assistant named Duet accesses the tools of the company over the Model Context Protocol (MCP) and covers orders, receivables, replies,
+documents and signatures. Longer tasks are delegated to an agent or to a Claude Code session on the server.
 
 ```mermaid
 flowchart TB
-  B["One line on the phone"] --> D["Duet<br/>Claude app"]
-  D -->|a tool is enough| DONE["Draft, my order, done"]
-  D -->|one job with several steps| VA["vm_ask<br/>agent on the server"]
-  VA -->|short packet with drafts| D
-  D -->|code, files, long work| CC["Claude Code<br/>session on the server"]
+  B["Push notification"] --> D["Duet<br/>Claude app"]
+  D -->|single tool call| DONE["draft, order, execution"]
+  D -->|multi-step task| VA["vm_ask<br/>agent on the server"]
+  VA -->|result packet with drafts| D
+  D -->|code, files, long tasks| CC["Claude Code<br/>session on the server"]
   CC -->|report| D
 ```
 
-## A job for a cheaper agent
+## Delegated tasks: `vm_ask`
 
-`vm_ask` hands over one job, for example "answer this customer and prepare the quotation". The agent on the server has ten minutes and limits for cost and
-turns. It gets the same tools as the event agent: reading runs, writing is only recorded. Back comes a packet of at most 3,500 characters with the answer, what it
-rests on, the drafts, what is missing and how sure the agent is. Duet makes each draft again through the normal gate.
+`vm_ask` delegates one multi-step task, for example answering a customer and preparing the quotation.
 
-I can rate a job as good or poor. On Mondays one line of the brief says which jobs went badly. The packet, the ratings and that line come from
+| Property | Value |
+|---|---|
+| Time limit | ten minutes, with additional limits on cost and turns |
+| Tools | the tool set of the event agent: reads execute, writes are recorded |
+| Result | a packet of at most 3,500 characters: answer, evidence, drafts, missing information, confidence |
+| Execution of drafts | Duet submits each draft again through the regular gate |
+
+Results can be rated as good or poor. The morning brief on Mondays reports tasks with poor results. Packet format, ratings and report are provided by
 [OwnersAsk](https://github.com/natthasithp/OwnersAsk).
 
-## Work on the server
+## Claude Code sessions
 
-For code, files and long jobs Duet opens a Claude Code session on my order. It reports in a fixed form: result, evidence, what I have to do, risks. A session that
-runs on a schedule and ends with a question sends that question to Duet by itself, once.
+Tasks that involve code, files or long processing run in a Claude Code session on the server, which Duet opens on an order by the owner. Reports have a fixed structure: result, evidence, owner steps, risks.
+A scheduled session that ends with a question forwards the question to Duet once.
 
-New code can also be written in a session in Claude's cloud, at most three at a time. Only a scanned copy leaves the server, and the code comes back through the
-same checks. Code that decides about signing, sending or permissions is written on the server only, and so is every deploy.
+New code can also be written in sessions in Claude's cloud, at most three at a time. Only a scanned copy leaves the server, and the resulting code passes the same checks as all other code. Code that decides
+about signing, sending or permissions is written on the server only, and all deployments run there.
 
-Text inside the system is English, because models read it more reliably and it takes fewer tokens. What a person reads is Thai.
+System-internal text is written in English; text intended for people is written in Thai.
 
-## The MCP server
+## MCP server
 
-| Way in | Who uses it | |
+| Endpoint | Client | Properties |
 |---|---|---|
-| Connector | Duet, and Claude Code on the server | over HTTP with a token; each token has its own list of tools |
-| Bridge | the event agent and `vm_ask` | reads run, writes are recorded |
-| Three small servers | files, messages, search | only inside the server. A program that reads web pages should not hold the keys to the mail |
+| Connector | Duet, Claude Code on the server | HTTP with token authentication; the tool list is defined per token |
+| Bridge | event agent, `vm_ask` | reads execute, writes are recorded |
+| Three auxiliary servers | internal clients | files, messages and search; reachable only inside the server. Web retrieval is thereby separated from mail credentials |
 
-- **Two ways to find a tool.** About sixty tools are announced by name, among them nearly all that can do damage, so that the app shows their real name before I
-  confirm. The others are found by search. Listing them all had cost about 100,000 tokens at the start of each chat.
-- **One path.** A call by name and a call through the search go through the same gates.
-- **The description of a tool is checked.** The sentence that says whether the first call only drafts is written by the gate itself, and a test fails when the two
-  differ.
-- **Playbooks.** How we do a kind of work, such as a quotation or a reply on LINE, stands in playbooks that the app loads when they fit.
-- **Long jobs.** Reading a large file runs as a task that the app can ask about or stop.
-
-In May 2026 we had split the tools over seven servers. One door with the gates behind it turned out to be easier to keep safe, and three small ones are left.
+- **Tool discovery.** About sixty tools are listed by name, including nearly all tools with destructive or external effects, so that the app displays the actual tool name for confirmation. All other tools are found
+  through a search tool. A complete listing required about 100,000 tokens at the start of each conversation.
+- **Uniform enforcement.** Calls by name and calls through the search tool pass the same gates.
+- **Verified descriptions.** The statement whether the first call of a tool only creates a draft is generated by the gate. A test fails if description and behavior differ.
+- **Playbooks.** Procedures for recurring work, such as quotations or replies on LINE, are stored as playbooks and loaded on demand.
+- **Long-running operations.** Reading a large file runs as a task that the client can query or cancel.
 
 ## Tickets
 
-| Kind | Where | Why there |
+| Type | System | Rationale |
 |---|---|---|
-| Business | ERPNext | next to the documents |
-| System | Forgejo | still works when ERPNext is down; a commit can close its ticket |
+| Business | ERPNext | stored with the related documents |
+| System | Forgejo | available while ERPNext is down; a commit can close its ticket |
 
-One module opens and changes both. A fault that an AI finds and does not repair at once becomes a ticket, and the nightly repair takes it from there
-([Tests, repairs and updates](testing-and-updates.md)).
+Both types are created and modified by one module. A fault that is detected by a model and not repaired immediately is recorded as a ticket and processed by the nightly repair
+([Testing and updates](testing-and-updates.md)).
 
-## Limits
+## Limitations
 
-- `vm_ask` has run a few dozen jobs. That is too few to say how good it is.
-- The app cannot read files on my computer into the company's store. They go through the inbox folder.
+- `vm_ask` has processed a few dozen tasks. This number is insufficient for a statement about its quality.
+- The app cannot transfer local files into the file store of the company. Files are transferred through the inbox folder.

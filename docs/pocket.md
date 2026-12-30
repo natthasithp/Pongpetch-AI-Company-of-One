@@ -1,26 +1,29 @@
-# Voice recordings from a Pocket recorder
+# Voice recordings
 
 [Back to the main page](../README.md)
 
-The system can take in recordings from a Pocket voice recorder.
+## Overview
 
-1. Pocket calls a webhook when a recording is ready. The call must carry a valid signature. A job also asks for recordings that were missed. The same
-   recording is never taken in twice.
-2. The transcript and the sound go into the file store. Private recordings have a folder of their own.
-3. The kind of recording is decided: private, quotation, phone call, appointment, agreement or nothing to do. A word spoken in the first ten seconds comes first,
-   then words in the summary; neither needs an AI. A recording over 20 minutes without such a word is cut into parts, and a model marks each part as work,
-   idle talk or private. When it is unsure, the part counts as private.
-4. Private recordings and parts are stored and go no further. The rest becomes one run of the [event agent](messages.md), whose writes are only recorded. It has a daily
-   limit of its own.
+The recording intake can accept transcripts and audio from a Pocket voice recorder, classify them and pass business content to the [event agent](messages.md).
 
-A recording can lead to a draft, never to a message, a signature or an entry in the calendar.
+## Processing
 
-## Tested
+1. **Intake.** Pocket calls a webhook when a recording is ready. The call must carry a valid signature. A separate job queries for missed recordings. Each recording is accepted once.
+2. **Storage.** Transcript and audio are written to the file store. Private recordings are stored in a separate folder.
+3. **Classification.** The classes are private, quotation, phone call, appointment, agreement and no action. A keyword spoken in the first ten seconds takes precedence, followed by keywords
+   in the summary; neither step uses a model. A recording longer than 20 minutes without a keyword is divided into segments, and a model labels each segment as work, casual conversation or
+   private. An uncertain segment is treated as private.
+4. **Dispatch.** Private recordings and segments are stored and not processed further. The remaining content is passed to one run of the event agent, in which write operations are recorded and
+   not executed. The intake has its own daily limit.
 
-The tests use made-up recordings. They cover wrong, old and changed signatures, the same recording sent twice, a deleted recording, a transcript that is still
-empty, the sorting, long recordings, and the daily limit.
+A recording can result in a draft. It cannot trigger a message, a signature or a calendar entry.
 
-## Limits
+## Test coverage
 
-- How well the sorting does on real meetings, with noise and several speakers, is not measured.
-- The transcript comes from Pocket. What it misheard is wrong here too.
+The tests use synthetic recordings. They cover invalid, expired and modified signatures, duplicate delivery, deleted recordings, empty transcripts, classification, long recordings and
+the daily limit.
+
+## Limitations
+
+- Classification accuracy on real meetings with background noise and several speakers has not been measured.
+- The transcript is produced by Pocket. Transcription errors are carried over.

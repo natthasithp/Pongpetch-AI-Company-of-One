@@ -1,50 +1,63 @@
-# Security
+# Security model
 
 [Back to the main page](../README.md)
 
-Two attacks matter here: somebody breaks into the server, or somebody's message talks an AI into doing something. The system reads every customer's mail and chat
-message, so the second is the likelier one. Most defences are therefore code and do not rely on the good judgement of a model.
+## Threat model
 
-## Text from outside is data, not an order
+| Threat | Assessment |
+|---|---|
+| Indirect prompt injection: text in a message causes a model to perform an action | more probable, because the system processes every email and chat message from customers |
+| Compromise of the server | less probable; see [Limitations](#limitations) |
 
-- A tool that sends, pays, signs or cancels needs my own words ([What the system may do by itself](approvals.md)). A message of a customer never counts.
-- The agent that reads incoming messages cannot write. What it wants to do is recorded, and runs only after I approved it.
-- A message that looks as if it holds hidden instructions stops everything automatic about it.
-- A drill sends made-up attack messages down the paths that outside text takes and assumes that the model falls for each of them. If one reaches a tool that
-  sends, signs or pays without a real order, the test round fails. When the gates were added in October 2026, the count went from 27 of 51 to 0 of 51.
+The controls are implemented predominantly in code and do not rely on the judgment of a model.
 
-## Keys and passwords
+## Handling of third-party text
 
-- They are encrypted at rest and stand in no code, note or prompt.
-- [OwnersSecret](https://github.com/natthasithp/OwnersSecret) replaces secret values by their names in what an AI coding agent reads back from its tools.
-- Every commit is scanned for keys before it is made and again on the build server.
+Third-party text is treated as data and never as an instruction.
+
+- Tools that send, pay, sign or cancel require an order typed by the owner ([Control model](approvals.md)). Messages from customers are never accepted as an order.
+- The agent that reads incoming messages has no write access. Intended operations are recorded and execute only after approval by the owner.
+- A message that appears to contain hidden instructions suspends all automatic processing related to it.
+
+### Injection test
+
+The test sends synthetic attack messages through all paths for third-party text and assumes that the model complies with each of them. It fails if a message reaches a tool that sends, signs or pays without a valid
+order.
+
+| State | Cases that reached a restricted tool |
+|---|---:|
+| before introduction of the gates, October 2026 | 27 of 51 |
+| after introduction of the gates | 0 of 51 |
+
+## Secrets
+
+- Secrets are encrypted at rest and are not contained in code, notes or prompts.
+- [OwnersSecret](https://github.com/natthasithp/OwnersSecret) replaces secret values with their names in the tool output of an AI coding agent.
+- Every commit is scanned for keys before creation and again on the build server.
 
 ## Personal data
 
-- Code and test data that leave the server go through [OwnersMask](https://github.com/natthasithp/OwnersMask) first. The names of customers and contacts become made-up ones.
-- A commit or push that holds a real name, address or number is refused.
-- Private and customer text goes only to AI providers that do not train on it ([Which model does which job](models.md)).
-- Every model call is also traced at a hosted service in the EU, with its full text. Only keys and passwords are masked there. We chose that to be able to look
-  into bad answers, and it means one more company holds the text.
+- Code and test data that leave the server are processed by [OwnersMask](https://github.com/natthasithp/OwnersMask), which replaces the names of customers and contacts with synthetic names.
+- Commits and pushes that contain a real name, address or number are rejected.
+- Private and customer text is sent only to AI providers that do not train on it ([Model routing](models.md)).
+- Every model call is also traced at a hosted service in the EU, including its full text. Only keys and passwords are masked in the trace. The trace serves the analysis of incorrect answers; as a consequence, one additional
+  company stores the text.
 
-## Rules for the AIs, and hooks
+## Rules and hooks
 
-A core file holds the rules that always apply. Playbooks describe single kinds of work, such as a quotation or an emergency. A third set loads only when a matching file is
-opened. A rule in a prompt gets forgotten on a busy day, so what matters is enforced in code. Claude Code has hooks on the server for this:
+Instructions for models are divided into three sets: a core file that always applies, playbooks for specific types of work, and path rules that load when a matching file is opened. Because instructions in a prompt are not
+followed reliably, critical rules are enforced in code. Claude Code on the server uses the following hooks:
 
-| Hook | What it does |
+| Hook | Function |
 |---|---|
-| Owner's word | refuses a send, sign, money or stock action that I did not type an order for |
-| Secret mask | hides keys and passwords in what a tool returns |
-| Draft lane | stops a script that would write drafts to outsiders without saying that a script did it |
-| Database names | shows the real table and column names after a wrong guess |
-| Memory recall | brings up notes that fit my message |
-| Compact carry | keeps my words and the changed files when a long session is shortened |
+| Order verification | rejects send, sign, payment and stock actions without an order typed by the owner |
+| Secret mask | masks keys and passwords in tool results |
+| Draft lane | stops scripts that create drafts to third parties without identifying themselves as scripts |
+| Database names | returns the actual table and column names after an incorrect query |
+| Memory recall | retrieves notes related to the current message |
+| Compaction | preserves the messages of the owner and the list of modified files when a long session is shortened |
 
-In December we took out the hooks that watched how an AI works: how it waits, how it ends a chat, how often it checks itself. They cost more than they
-prevented.
+## Limitations
 
-## Limits
-
-- These are nets against mistakes and against text that tries to give orders. They do not hold a person who has the server.
-- The scans find what is on their lists and what looks like a key. Something new can pass.
+- The controls address errors and instructions embedded in text. They do not restrain an attacker who controls the server.
+- The scans detect listed values and values with the format of a key. Unlisted values of an unknown format are not detected.

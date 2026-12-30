@@ -1,65 +1,73 @@
-# What the system may do by itself
+# Control model
 
 [Back to the main page](../README.md)
 
-Four things wait for my order: money, stock, signatures and anything sent to an outsider. Code enforces that, not a sentence in a prompt.
+## Overview
 
-## Draft first, then one order
+Four classes of actions require an order by the owner: payments, stock movements, signatures and messages to third parties. The requirement is enforced in code and does not depend on instructions in a
+prompt. Exceptions are defined per action type.
 
-A tool that sends, pays, moves stock, voids a document or changes a contact runs in two calls. The first stores a draft and shows it. The second runs it, and it
-must carry the number of the draft and my own words. Its content must be exactly what was drafted. A draft runs once and expires after 24 hours.
+## Two-phase execution
 
-- [OwnersWord](https://github.com/natthasithp/OwnersWord) decides whether my words are an order for this draft. A question, a refusal or a "later" is none.
-- In Claude Code a hook checks that I typed the words myself.
-- A customer's message can never count as my order.
-- [OwnersNumbers](https://github.com/natthasithp/OwnersNumbers) looks up every figure of a draft in its sources. A check that crashed marks the draft as "not
-  checked".
-- Signing is the exception to two calls: my order and the approval button of the app are enough, because sending the signed document is a step of its own.
+Tools that send, pay, move stock, void a document or change a contact execute in two calls.
 
-## Earning the right to act
+| Call | Input | Effect |
+|---|---|---|
+| 1 | arguments of the action | stores a draft, returns its number and a preview |
+| 2 | draft number, order typed by the owner, identical arguments | verifies the order, executes the action |
 
-A kind of action may stop asking me after 20 drafts in a row that I approved without a change.
+A draft executes at most once and expires after 24 hours. The following checks apply to the second call:
+
+- [OwnersWord](https://github.com/natthasithp/OwnersWord) determines whether the text is an order for this draft. Questions, refusals and deferrals are rejected.
+- In Claude Code, a hook verifies that the text was typed by the owner.
+- Text from customers is never accepted as an order.
+- [OwnersNumbers](https://github.com/natthasithp/OwnersNumbers) compares every figure of a draft with its sources. If the check fails to run, the draft is marked as not checked.
+
+Signing is an exception to the two-call sequence. It requires the order of the owner and the confirmation dialog of the app, because sending the signed document is a separate action.
+
+## Earned autonomy
+
+An action type can be executed without an order after 20 consecutive drafts of that type were approved without modification.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Counting
-  Counting --> Counting: approved unchanged (one more)
-  Counting --> Counting: edited or discarded (back to zero)
-  Counting --> Allowed: 20 in a row
-  Allowed --> Counting: edited or discarded
-  Allowed --> Off: I switch it off
-  Off --> Counting: only I switch it on again
+  Counting --> Counting: approved unchanged (count + 1)
+  Counting --> Counting: modified or discarded (count = 0)
+  Counting --> Allowed: count = 20
+  Allowed --> Counting: modified or discarded
+  Allowed --> Off: disabled by the owner
+  Off --> Counting: enabled by the owner
 ```
 
-Money and stock can never earn this. None of the general kinds of sending (mail, LINE messages, replies to customers) has earned it so far. A few narrow
-routine messages, such as asking for a confirmation of an order, go out because I switched them on by order.
+Payments and stock movements are excluded. None of the general sending types (mail, LINE messages, replies to customers) has reached the threshold. A small number of narrowly defined routine messages, such as
+requests to confirm an order, is enabled by explicit order of the owner.
 
-## Documents the system signs
+## Signing policy
 
-The rules stand in one policy engine, Open Policy Agent. Our code collects the evidence for each line of a document, and the policy decides. If the engine does not
-answer, nobody signs.
+The rules are defined in Open Policy Agent. The Agents API collects the evidence for each line of a document; the policy returns the decision. If the policy engine does not answer, no document is signed.
 
-| Document | Who signs | Checked on every document |
+| Document | Signed by | Conditions verified on every document |
 |---|---|---|
-| Payment voucher | system | the bank slip is there and its numbers match |
-| Invoice | system | a signed sales order, quantities within it, every price from the price list |
-| Delivery note | system | copied from the invoice; a mixed feed must match its recipe |
-| Goods receipt | system | a signed purchase order and a weighbridge ticket |
-| Supplier bill | system | a signed goods receipt with the same quantity and price |
-| Stock adjustment by weight | system | within the weighing tolerance of that lot |
-| Quotation, sales order, purchase order | me | the system may sign these again once I switch them back on |
-| Credit note | me | it has to earn it first |
-| Receipt | me | |
+| Payment voucher | system | bank slip present, figures equal |
+| Invoice | system | signed sales order, quantities within the order, all prices equal to the price list |
+| Delivery note | system | derived from the invoice; mixed feed equal to its recipe |
+| Goods receipt | system | signed purchase order and weighbridge ticket |
+| Supplier bill | system | signed goods receipt with equal quantity and price |
+| Stock adjustment by weight | system | within the weighing tolerance of the lot |
+| Quotation, sales order, purchase order | owner | automatic signing is implemented and disabled |
+| Credit note | owner | threshold of earned autonomy not reached |
+| Receipt | owner | |
 
-When I cancel a document the system signed, that kind stops at once, unless I say the business changed. If that history cannot be read, nothing is signed. A
-wrong document is voided, never deleted, so numbers do not skip.
+If the owner cancels a document signed by the system, automatic signing of that type stops immediately, unless the cancellation is declared as a change in the business transaction. If the cancellation history cannot be read, no document is
+signed. Incorrect documents are voided and never deleted, which keeps the numbering continuous.
 
-## Learning from my edits
+## Use of past edits
 
-Each edit of a draft is kept. [OwnersEdit](https://github.com/natthasithp/OwnersEdit) picks which of them the next draft may see: earlier edits for the same
-customer, and rules that came up again and again. One customer's words never reach a draft for another.
+Every modification of a draft is stored. [OwnersEdit](https://github.com/natthasithp/OwnersEdit) selects the modifications available to the next draft: previous modifications for the same customer, and rules
+derived from recurring modifications. Text belonging to one customer is not included in drafts for another.
 
-## Limits
+## Limitations
 
-- The gate knows whether I gave the order, not whether the order was wise.
-- Most of the checks compare documents with each other. A mistake that stands in all of them passes.
+- The gate verifies that an order was given. It does not evaluate the content of the decision.
+- Most conditions compare documents with each other. An error present in all compared documents is not detected.

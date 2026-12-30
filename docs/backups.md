@@ -1,6 +1,8 @@
-# Backups and handover
+# Backup and recovery
 
 [Back to the main page](../README.md)
+
+## Backup architecture
 
 ```mermaid
 flowchart LR
@@ -9,41 +11,36 @@ flowchart LR
     P[("Postgres")]
     F["Settings · volumes ·<br/>mail · git"]
   end
-  M -->|"WAL-G: full daily,<br/>changes every 15 min"| O1[("Outside backup")]
+  M -->|"WAL-G: full daily,<br/>changes every 15 min"| O1[("External backup")]
   P -->|"pgBackRest: full weekly,<br/>incremental daily"| O1
   F -->|"restic every night<br/>7 daily · 4 weekly · 3 monthly"| O1
-  M & P & F -->|"the core, every day<br/>7 · 4 · 12"| O2[("Second outside backup")]
+  M & P & F -->|"core data, every day<br/>7 · 4 · 12"| O2[("Second external backup")]
 ```
 
-The server and the file store are at one provider, so no backup is kept there. The main backups go to a second company and a smaller copy of the core to a
-third one.
+The server and the file store are operated by the same provider, so no backup is stored there. The primary backups are stored with a second provider, and a reduced copy of the core data with a third.
 
 ## Restore drills
 
-On the 3rd of every month a drill restores into throw-away containers without a network, and looks at the content, not only at the exit code.
+A drill runs on the third day of every month. It restores the backups into disposable containers without network access and verifies the content in addition to the exit code.
 
-| Restored | Looked at |
+| Subject | Verification |
 |---|---|
-| ERPNext | do debits equal credits in the ledger |
-| Postgres | are the tickets there |
-| Temporal | schema and runs are there |
-| Mail | the mail server's data |
-| Every git repository | complete, with its branches |
-| Both databases to a point in time | row counts match, and nothing is later than that point |
-| The handover document | every path and link in it still exists |
+| ERPNext | debits equal credits in the ledger |
+| Postgres | tickets are present |
+| Temporal | schema and workflow runs are present |
+| Mail | data of the mail server is present |
+| Git repositories | every repository is complete, including branches |
+| Point-in-time recovery of both databases | row counts match and no record is later than the target time |
+| Handover document | every referenced path and link exists |
 
-| Run | Result |
-|---|---|
-| 21 October 2026 | pass |
-| 3 November 2026 | pass |
-| 3 December 2026 | failed, then passed the same day |
-| 26 December 2026 | failed, then passed the same day |
+| Date | Result | Finding |
+|---|---|---|
+| 21 October 2026 | pass | |
+| 3 November 2026 | pass | |
+| 3 December 2026 | failed, then passed the same day | all technical components were restored; the handover document referenced a retired login page |
+| 26 December 2026 | failed, then passed the same day | the point-in-time recovery of ERPNext failed in the first run |
 
-On 3 December every machine part came back. The handover document failed: it pointed to a login page that had been retired days before. In an emergency that
-would have been a dead end at the first step. On 26 December the point-in-time restore of ERPNext failed at first.
+## Handover
 
-## If I am gone for 30 days
-
-One document says what to do, written in plain Thai for somebody who cannot code. It covers the first day, how to stop the automation, where the company's data is,
-which papers still have to go out, who is who, emergency access, and accounting. Stopping is a single switch: every action towards the outside then becomes a
-draft.
+One document describes the procedure for an absence of the owner of 30 days. It is written in Thai for readers without programming knowledge and covers the first day, stopping the automation, the location of company data, outstanding
+documents, contacts, emergency access and accounting. A single switch stops the automation: every action with an external effect is then stored as a draft.

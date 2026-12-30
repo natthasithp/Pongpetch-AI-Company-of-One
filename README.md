@@ -1,111 +1,203 @@
-# Running a company of one with AI
+# Company-of-One: an approval-gated AI operations system for a small trading company
 
-How one person runs a trading company in Thailand with an AI system on one server: how it is built, what it may do alone, and what went wrong.
+## Abstract
 
-I own Pongpetch Corporation Company Limited. We sell animal feed and human food, conventional and organic, and buy for each order instead of keeping stock. Two colleagues
-look after food customers in the field. The office is me: quotations, invoices, delivery notes, purchases, mail and chat in two languages, organic
-certificates, accounts. That is too much paper for one person, and a wrong invoice or a message to the wrong customer costs more than a late one.
+Company-of-One is the operations system of Pongpetch Corporation Company Limited, a trading company in Thailand in which one person performs all office functions.
+Language models read incoming messages, prepare replies and business documents, and maintain the system itself. Deterministic code and a policy engine decide which of the
+prepared actions may be executed. Payments, stock movements, signatures and messages to third parties require an order typed by the owner. Exceptions are defined per
+action type; the conditions for documents are verified on every document. The system runs on a single server, uses ERPNext as the system of record and Temporal for durable execution, and
+exposes its functions to models through one gated tool dispatcher. This repository documents the architecture, the control model, the security model, the evaluation and
+the known limitations. It contains no source code; reusable components are [published as separate packages](#the-owners-packages).
 
-So the system prepares nearly everything, and code decides what it may finish. Money, stock, signatures and messages to outsiders wait for my order,
-except for the kinds I have opened, and those are checked on every document.
+## Scope
 
-This repository is documentation. There is no code in it. The parts that are useful to others are [published as packages](#the-owners-packages).
+The company sells animal feed and human food, conventional and organic, and purchases per order without holding stock. Two employees serve food customers in the field and
+do not approve transactions. The design assumes that an incorrect document or a message to the wrong recipient is more costly than a delayed one.
 
-## What it does
+| In scope | Out of scope |
+|---|---|
+| intake of LINE messages, email and files | price decisions |
+| sales documents from quotation to receipt, purchase documents from order to payment | acquisition of customers |
+| signing of six document types under policy control | closing of deals |
+| traceability of organic lots from supplier certificate to delivery | |
+| drafting, checking and publication of weekly posts | |
+| nightly tests, repairs, updates, backups and monthly restore drills | |
 
-- Reads messages from customers and suppliers as they come in, looks up what belongs to them, and drafts the reply and the documents.
-- Makes the documents from quotation to receipt and from purchase order to payment, and signs six kinds of them after checking each against the one before.
-- Keeps every organic lot traceable from the supplier's certificate to the delivery.
-- Writes, checks and publishes the weekly posts.
-- Watches itself: tests at night, repairs, updates, backups and a monthly restore.
+Terms used in this documentation:
 
-It does not decide prices, look for new customers or close a deal.
+| Term | Definition |
+|---|---|
+| owner | the single person with approval authority |
+| draft | a stored, unexecuted action with fixed arguments and a number |
+| order | a text typed by the owner that authorizes one specific draft |
+| gate | code that blocks an action unless its conditions are met |
+| third party | any recipient outside the company |
 
-## Example
-
-A customer asks on LINE for the same goods as last time. The names and the case are made up.
-
-1. The message is stored, and the agent reads the last order, the price list and the open documents.
-2. It records a sales order and a reply. The delivery date is missing, so the reply asks for it.
-3. My phone shows one line. I open the app, change a word and order it to go out.
-4. When the customer has confirmed and I have signed the sales order, the system makes the invoice. Its prices must be those of the price list and its
-   quantities within the order. Then it signs.
-5. The delivery note is copied from the invoice, and the lot is filled in.
-6. The mail with the documents is a draft again until I order it.
-
-## How it works
+## Architecture
 
 ```mermaid
 flowchart LR
   C["Customers and suppliers<br/>LINE · email"] --> T["Temporal<br/>one workflow per sender"]
-  T --> EA["Event agent<br/>reads live, records writes"]
-  EA --> API["Tools<br/>gates in code"]
+  T --> EA["Event agent<br/>executes reads, records writes"]
+  EA --> API["Agents API<br/>tool dispatcher and gates"]
   API <--> ERP[("ERPNext<br/>documents, prices, stock")]
-  API <--> OPA["Open Policy Agent<br/>may this be signed?"]
-  API <--> V[("Shared notes")]
-  API --> P["One line on my phone"] --> D["Claude app<br/>I look and order"]
+  API <--> OPA["Open Policy Agent<br/>signing policy"]
+  API <--> V[("Shared memory")]
+  API --> P["Push notification"] --> D["Claude app<br/>review and order"]
   D --> API
   D --> CC["Claude Code<br/>on the server"]
   CC --> API
 ```
 
-| Page | What is in it |
+All components run as containers on one ARM server, except Claude Code, which runs on the host. Every tool call
+passes the dispatcher of the Agents API. Details: [Architecture](docs/architecture.md).
+
+## Components and interfaces
+
+| Component | Responsibility | Interface | Reference |
+|---|---|---|---|
+| ERPNext | system of record for documents, prices, stock and ledger | tools of the Agents API | [Documents and lots](docs/documents.md) |
+| Agents API | tool dispatcher, gates, draft store | MCP over HTTP | [Interfaces](docs/app-and-server.md) |
+| Temporal | scheduled jobs, one workflow per conversation | webhooks, schedules | [Message processing](docs/messages.md) |
+| Event agent | processing of incoming events | read tools execute, write tools record | [Message processing](docs/messages.md) |
+| Open Policy Agent | signing policy, permissions of automatic jobs | policy query per document | [Control model](docs/approvals.md) |
+| LiteLLM | model gateway with fallback chains and data classes | job labels | [Model routing](docs/models.md) |
+| Shared memory | decisions, handover notes, reference material | `save_context`, `get_context`, search | [Memory](docs/memory.md) |
+| Recording intake | can accept recordings from a Pocket recorder | signed webhook | [Voice recordings](docs/pocket.md) |
+
+## Control model
+
+Every action belongs to one of three classes:
+
+| Class | Actions | Authorization |
+|---|---|---|
+| Unrestricted | reading, analysis, drafting, internal records | none |
+| Conditional | six signed document types, enabled routine messages, weekly posts | permission per action type; document conditions verified on every document |
+| Restricted | payments, stock movements, all other signatures and messages to third parties, voiding, changes to contacts | an order by the owner |
+
+Enforcement is implemented in code and does not depend on prompt instructions:
+
+- **Two-phase execution.** The first call stores a draft. The second call must carry the draft number, the order and identical arguments. A draft executes at most once and
+  expires after 24 hours.
+- **Order verification.** The order must be typed by the owner and must refer to that draft. Content received from third parties is never accepted as an order.
+- **Earned autonomy.** An action type can become conditional after 20 consecutive drafts approved without modification. A modified or discarded draft revokes the permission.
+  Payments and stock movements are excluded.
+- **Fail-closed policy.** If the policy engine does not answer, no document is signed.
+
+The complete rules are in [Control model](docs/approvals.md).
+
+## Data flow
+
+The sequence for a repeat order received on LINE:
+
+1. The webhook verifies the signature and stores the message. Temporal assigns it to the workflow of the sender.
+2. The event agent reads the previous order, the price list and the open documents.
+3. The agent records a sales order and a reply. A missing delivery date is requested in the reply, not assumed.
+4. The owner receives a push notification, reviews the draft and orders its execution.
+5. After the customer has confirmed and the sales order is signed by the owner, the system creates the invoice. The policy requires prices equal to the price list and quantities
+   within the sales order.
+6. The delivery note is derived from the invoice and the lot is assigned.
+7. The email with the documents is stored as a draft and requires a separate order.
+
+Details: [Message processing](docs/messages.md) and [Documents and lots](docs/documents.md).
+
+## Security model
+
+Two threats are considered: compromise of the server, and indirect prompt injection [1] through incoming messages. The second is treated as the more probable one, because the system processes
+every message received from customers.
+
+| Control | Mechanism |
 |---|---|
-| [Architecture](docs/architecture.md) | the programs on the server and the way in from the internet |
-| [From a message to a finished draft](docs/messages.md) | LINE, email, what reaches my phone, morning checks, weekly posts |
-| [Voice recordings](docs/pocket.md) | recordings from a Pocket recorder |
-| [The app, the server and the tools](docs/app-and-server.md) | Claude app, Claude Code, MCP server, tickets |
-| [What the system may do by itself](docs/approvals.md) | drafts, orders, earned rights, which documents it signs |
-| [Documents, lots, tax documents and files](docs/documents.md) | document chains, invoicing by weight, organic lots, e-Tax |
-| [Memory and reading](docs/memory.md) | shared notes, and what the system reads at night |
-| [Which model does which job](docs/models.md) | tiers, backups, data rules, tests of models |
-| [Security](docs/security.md) | text that gives orders, keys, personal data |
-| [Tests, repairs and updates](docs/testing-and-updates.md) | before a change goes live, at night, every week |
-| [Backups and handover](docs/backups.md) | copies, restore drills, what happens when I am gone |
-| [Costs, hours and lessons](docs/lessons.md) | what is paid for, my hours, what I would do differently |
+| Separation of reading and writing | the agent that reads third-party text can record writes but cannot execute them |
+| Authorization | restricted actions require an order typed by the owner |
+| Secrets | encrypted at rest; masked in tool output |
+| Personal data | replaced with synthetic values before code or test data leave the server |
+| Model providers | private and customer text is routed only to providers that do not train on it |
 
-## Limits
+Every model call is also traced at a hosted service in the EU with its full text; only keys and passwords are masked there. Details: [Security model](docs/security.md).
 
-- **It costs time.** In the last weeks we could measure, about three of every four hours I worked went into the system ([hours](docs/lessons.md#hours)).
-- **It is built for one owner.** Every gate ends with one person. A team would need rights and roles that are not there.
-- **It is one server.** When it is down, nothing is worked on until it is back.
-- **Its code is far bigger than a company of this size needs.** We are taking parts out where a ready-made tool does the job.
-- **These pages rest on our own records**: the code, the logs and the tests of this system.
+## Evaluation
 
-## Measured
+System size, counted on 30 December 2026. The last two values are rounded down.
 
-Counted on 30 December 2026:
-
-| | |
+| Metric | Value |
 |---|---:|
 | containers | 47 |
-| jobs on a schedule | 111 |
-| tools the AIs can call | 165 |
-| checks in the last full night of tests that passed | 10,900 |
-| lines of Python in our two largest repositories, tests included | 590,000 |
+| scheduled jobs | 111 |
+| tools callable by models | 165 |
+| checks passed in the last complete nightly test run | 10,900 |
+| lines of Python in the two largest repositories, tests included | 590,000 |
 
-The last two are rounded down. Other pages give the date next to their numbers.
+Measured properties:
 
-## How these pages stay true
+| Property | Method | Result |
+|---|---|---|
+| Resistance to prompt injection | synthetic attack messages on all paths for third-party text, with the model assumed to comply | restricted tools reached in 27 of 51 cases before the gates (October 2026), in 0 of 51 after |
+| Retrieval | exact Thai phrases, rank of the correct note | first in 17 of 20 cases; previous search: 0 of 20 |
+| Recoverability | monthly restore into isolated containers with content checks | 21 October and 3 November 2026: pass; 3 and 26 December 2026: failed, then passed the same day |
+| Business scenarios | nightly end-to-end execution on database copies | 29 December 2026: 2 of 27 failed |
+| Operator time | typed messages in Claude Code, 16 November to 13 December 2026 | 59.5 hours a week: 14.6 business, 44.9 system |
 
-Every Sunday, and after each release of a package, a job counts these numbers again. When a thing the pages describe changes, such as the documents the system
-may sign or a program that came or went, a Claude Code session reads the code and rewrites the sentences that are wrong. Dead links, a figure without a source,
-or a name, address or key on a page stop the update. I read the first edition; later updates go out without me.
+Methods, further results and properties that have not been measured are described in [Evaluation](docs/evaluation.md), [Testing and updates](docs/testing-and-updates.md) and
+[Backup and recovery](docs/backups.md).
+
+## Limitations
+
+- **Operating effort.** In the last measured period, about three of every four hours were spent on the system and not on the business ([operator time](docs/evaluation.md#operator-time)).
+- **Single approver.** Every gate ends with one person. Roles and delegated rights for a team are not implemented.
+- **Single server.** There is no failover. Processing stops while the server is unavailable.
+- **Code size.** The code base is far larger than a company of this size requires. Components are being replaced by existing tools where these cover the function.
+- **Evidence.** All statements rest on the code, logs and tests of this system.
+
+## Documentation
+
+| Page | Content |
+|---|---|
+| [Architecture](docs/architecture.md) | components, network ingress |
+| [Message processing](docs/messages.md) | LINE, email, notification levels, daily checks, weekly posts |
+| [Voice recordings](docs/pocket.md) | intake and classification of recordings from a Pocket recorder |
+| [Interfaces](docs/app-and-server.md) | Claude app, Claude Code, MCP server, tickets |
+| [Control model](docs/approvals.md) | drafts, orders, earned autonomy, signing policy |
+| [Documents and lots](docs/documents.md) | document chains, weight-based invoicing, organic lots, e-Tax, files |
+| [Memory](docs/memory.md) | shared notes and automated reading |
+| [Model routing](docs/models.md) | tiers, fallback chains, data classes, model tests |
+| [Security model](docs/security.md) | threats, controls, hooks |
+| [Testing and updates](docs/testing-and-updates.md) | deployment, nightly tests, automated repair, updates |
+| [Backup and recovery](docs/backups.md) | backups, restore drills, handover |
+| [Evaluation](docs/evaluation.md) | cost, operator time, design principles |
+
+### Maintenance of this documentation
+
+The system metrics are recounted every Sunday and after each package release. When a described property changes, such as the set of documents under automatic signing or the list of
+running programs, a Claude Code session compares the pages with the code and corrects the affected sentences. Publication is blocked by dead links, by figures without a source, and by names,
+addresses or keys. Updates are published without manual review.
 
 ## The Owners packages
 
 Each one installs and works on its own.
 
-- [OwnersAsk](https://github.com/natthasithp/OwnersAsk): hands a whole task to a cheaper model and returns one small packet
-- [OwnersEdit](https://github.com/natthasithp/OwnersEdit): picks which past edits the next AI draft may see
-- [OwnersFix](https://github.com/natthasithp/OwnersFix): checks a fix an AI made by itself before it goes in
-- [OwnersMask](https://github.com/natthasithp/OwnersMask): turns a database dump into a copy with made-up people in it
-- [OwnersNumbers](https://github.com/natthasithp/OwnersNumbers): checks that every figure in a text stands in its sources
-- [OwnersRead](https://github.com/natthasithp/OwnersRead): turns books and documents into checked, searchable notes
-- [OwnersSecret](https://github.com/natthasithp/OwnersSecret): hides secret values in what an AI coding agent reads back
-- [OwnersTrace](https://github.com/natthasithp/OwnersTrace): counts the library functions your tests really call
-- [OwnersUpdate](https://github.com/natthasithp/OwnersUpdate): updates a Docker Compose service, and rolls it back with its data when the check fails
-- [OwnersWord](https://github.com/natthasithp/OwnersWord): lets an AI agent act only on an order the owner typed
+- [OwnersAsk](https://github.com/natthasithp/OwnersAsk): delegates a task to a lower-cost model and returns one size-capped, draft-only packet
+- [OwnersEdit](https://github.com/natthasithp/OwnersEdit): selects which past edits the next AI draft may use, separated by recipient
+- [OwnersFix](https://github.com/natthasithp/OwnersFix): checks a fix generated by an AI agent for weakened tests and protected paths before it is merged
+- [OwnersMask](https://github.com/natthasithp/OwnersMask): replaces personal data in PostgreSQL and MariaDB dumps with consistent synthetic values
+- [OwnersNumbers](https://github.com/natthasithp/OwnersNumbers): verifies that every figure in a text occurs in its sources
+- [OwnersRead](https://github.com/natthasithp/OwnersRead): converts books and documents into source-checked, searchable notes
+- [OwnersSecret](https://github.com/natthasithp/OwnersSecret): masks secret values in the tool output of an AI coding agent
+- [OwnersTrace](https://github.com/natthasithp/OwnersTrace): counts the library functions that a test run executes
+- [OwnersUpdate](https://github.com/natthasithp/OwnersUpdate): updates a Docker Compose service and restores version and data when a check fails
+- [OwnersWord](https://github.com/natthasithp/OwnersWord): permits agent actions only on an order typed by the owner
 
-We run all ten in this system; the page of each package says where. [MailThread](https://github.com/natthasithp/MailThread), a mail app that shows mail as chats, is
-also ours, but our own webmail is another program.
+All ten packages are used in this system; the page of each package describes where. [MailThread](https://github.com/natthasithp/MailThread), a mail client that displays mail as conversations, is
+maintained by the same author and is not part of this system.
+
+## References
+
+1. K. Greshake et al., [Not what you've signed up for: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection](https://arxiv.org/abs/2302.12173)
+2. [Model Context Protocol, specification](https://modelcontextprotocol.io/specification)
+3. [Open Policy Agent, documentation](https://www.openpolicyagent.org/docs)
+4. [Temporal, workflows](https://docs.temporal.io/workflows)
+5. [ERPNext, documentation](https://docs.frappe.io/erpnext)
+6. [LiteLLM, documentation](https://docs.litellm.ai/)
+7. [Meilisearch, documentation](https://www.meilisearch.com/docs)
+8. [M3-Embedding (bge-m3)](https://arxiv.org/abs/2402.03216)
+9. [Claude Code, hooks](https://code.claude.com/docs/en/hooks)
