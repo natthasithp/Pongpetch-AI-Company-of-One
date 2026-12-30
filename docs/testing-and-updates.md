@@ -116,7 +116,7 @@ code that grew is ranked higher in the following rounds.
 | 23 December 2026 | +12,567 | before the goal was set |
 | 30 December 2026 | +20,780, to 343,398 | missed |
 
-Method: committed Python, shell, JavaScript, TypeScript and HTML files in five repositories, counted on 30 December 2026. The regular count takes place every Sunday.
+Method: committed Python, shell, JavaScript, TypeScript and HTML files in five repositories, at the end of the period. The count takes place every Sunday.
 
 ## Releases of the Owners packages
 
