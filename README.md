@@ -1,4 +1,4 @@
-# Company-of-One: an approval-gated AI operations system for a small trading company
+# Company-of-One: an approval-gated AI operations system for a trading company
 
 ## Abstract
 
@@ -147,7 +147,7 @@ Methods, further results and properties that have not been measured are describe
 - **Operating effort.** In the last measured period, about three of every four hours were spent on the system and not on the business ([operator time](docs/evaluation.md#operator-time)).
 - **Single approver.** Every gate ends with one person. Roles and delegated rights for a team are not implemented.
 - **Single server.** There is no failover. Processing stops while the server is unavailable.
-- **Code size.** The code base is far larger than a company of this size requires. Components are being replaced by existing tools where these cover the function.
+- **Code size.** The code base is far larger than its functions require. Components are being replaced by existing tools where these cover the function.
 - **Evidence.** All statements rest on the code, logs and tests of this system.
 
 ## Documentation
