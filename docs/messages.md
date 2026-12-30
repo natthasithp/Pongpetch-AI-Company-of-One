@@ -61,12 +61,35 @@ whether action by the owner is required; a test fails if the declaration is miss
 About a hundred deterministic checks run every morning and detect omissions such as overdue invoices or expiring certificates. They use no model. A check with a finding opens a card and closes it
 once the condition no longer holds.
 
-## Weekly posts
+## Recurring business checks
 
-Posts for Facebook and Instagram are published without approval by the owner. A model writes the post. Before publication the system inspects text, image and tags and repairs defects. A
-post that cannot be repaired is omitted, and the morning brief reports the omission. Image inspection has been part of the check since October 2026.
+These checks run without an order. They report findings to the owner; they send nothing and change no document.
+
+| Check | Interval | Method | Output |
+|---|---|---|---|
+| Supplier bills | daily | each bill is compared with its purchase order and with the last price paid for the item | line in the morning brief if they differ |
+| Purchase prices | weekly | the last price paid for main raw materials is compared with the collected market price | line in the morning brief if the difference is relevant |
+| Alternative suppliers | monthly | web search for sellers of main raw materials, including an estimate of freight | card with new sellers and a draft price request |
+| Findability of the websites | monthly | fixed questions to a search service and to two models without web access | card with positions and proposed page descriptions |
+| AI use cases | weekly | search for one application of AI to recurring work of the company | at most one proposal in the brief on Monday; none if nothing suitable is found |
+
+A price request is sent, a website changed and a proposal implemented only on an order by the owner. The first four checks have been in operation since 27 December 2026, and the first use case is due on 4 January 2027. No measured result is available.
+The first run of the two monthly checks, on 27 December 2026, did not store its results, so the following run has no previous month for comparison.
+
+## Posts and video clips
+
+Posts and video clips for Facebook and Instagram are published without approval by the owner. A model writes the text. Before publication the system inspects the result and repairs defects:
+
+| Format | Inspected | Repair |
+|---|---|---|
+| Picture post | text in both languages, image, tags; compared with the source, the brand rules and recent posts | text rewritten or image replaced, then inspected again |
+| Video clip | one frame about every second, printed words, caption; sound, silence, black frames, length and aspect ratio are measured | caption rewritten; the clip is rebuilt with a corrected script or other footage at most twice, then inspected again |
+
+A post or clip that cannot be repaired is omitted, and the morning brief reports the omission. Content ordered by the owner is not rewritten. Image inspection has been part of the check since October 2026, the inspection of clips since 28
+December 2026. No measured result is available for clips.
 
 ## Limitations
 
 - The agent has access only to information stored in the system. Agreements made by telephone must be entered by the owner.
 - A message incorrectly classified as requiring no answer becomes visible in the next morning brief, not immediately.
+- The content of the music in a video clip is not inspected.

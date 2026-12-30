@@ -20,7 +20,8 @@ do not approve transactions. The design assumes that an incorrect document or a 
 | sales documents from quotation to receipt, purchase documents from order to payment | acquisition of customers |
 | signing of six document types under policy control | closing of deals |
 | traceability of organic lots from supplier certificate to delivery | |
-| drafting, checking and publication of weekly posts | |
+| drafting, checking and publication of weekly posts and video clips | |
+| recurring checks of supplier bills, purchase prices, suppliers and websites | |
 | nightly tests, repairs, updates, backups and monthly restore drills | |
 
 ## Terminology
@@ -72,7 +73,7 @@ Every action belongs to one of three classes:
 | Class | Actions | Authorization |
 |---|---|---|
 | Unrestricted | reading, analysis, drafting, internal records | none |
-| Conditional | six signed document types, enabled routine messages, weekly posts | permission per action type; document conditions verified on every document |
+| Conditional | six signed document types, enabled routine messages, weekly posts and video clips | permission per action type; document conditions verified on every document |
 | Restricted | payments, stock movements, all other signatures and messages to third parties, voiding, changes to contacts | an order by the owner |
 
 Enforcement is implemented in code and does not depend on prompt instructions:
@@ -154,7 +155,7 @@ Methods, further results and properties that have not been measured are describe
 | Page | Content |
 |---|---|
 | [Architecture](docs/architecture.md) | components, network ingress |
-| [Message processing](docs/messages.md) | LINE, email, notification levels, daily checks, weekly posts |
+| [Message processing](docs/messages.md) | LINE, email, notification levels, daily and recurring checks, posts and video clips |
 | [Voice recordings](docs/pocket.md) | intake and classification of recordings from a Pocket recorder |
 | [Interfaces](docs/app-and-server.md) | Claude app, Claude Code, MCP server, tickets |
 | [Control model](docs/approvals.md) | drafts, orders, earned autonomy, signing policy |
@@ -162,7 +163,7 @@ Methods, further results and properties that have not been measured are describe
 | [Memory](docs/memory.md) | shared notes and automated reading |
 | [Model routing](docs/models.md) | tiers, fallback chains, data classes, model tests |
 | [Security model](docs/security.md) | threats, controls, hooks |
-| [Testing and updates](docs/testing-and-updates.md) | deployment, nightly tests, automated repair, updates |
+| [Testing and updates](docs/testing-and-updates.md) | deployment, nightly tests, repair queue, updates, improvement cycle, package releases |
 | [Backup and recovery](docs/backups.md) | backups, restore drills, handover |
 | [Evaluation](docs/evaluation.md) | cost, operator time, design principles |
 

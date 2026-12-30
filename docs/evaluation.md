@@ -54,7 +54,9 @@ For each hour of business work, about three to five hours were spent on the syst
 | Monthly model comparison | first complete run scheduled for January 2027 |
 | Effect of the improvement cycle | no measured effect available |
 | Classification of real recordings | not measured |
-| Automatic major updates of ERPNext and Temporal | none has occurred |
+| Automatic major updates of ERPNext, Temporal, Postgres and the mail server | none has occurred |
+| Replay of past documents for repairs | no repair released through it yet |
+| Recurring business checks | in operation since 27 December 2026, no measured result |
 
 ## Design principles
 

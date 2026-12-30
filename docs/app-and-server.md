@@ -36,8 +36,8 @@ Results can be rated as good or poor. The morning brief on Mondays reports tasks
 Tasks that involve code, files or long processing run in a Claude Code session on the server, which Duet opens on an order by the owner. Reports have a fixed structure: result, evidence, owner steps, risks.
 A scheduled session that ends with a question forwards the question to Duet once.
 
-New code can also be written in sessions in Claude's cloud, at most three at a time. Only a scanned copy leaves the server, and the resulting code passes the same checks as all other code. Code that decides
-about signing, sending or permissions is written on the server only, and all deployments run there.
+New code and its tests are written by default in sessions in Claude's cloud, at most three at a time. Only a scanned copy of the code leaves the server, and the resulting code passes the same checks as all other code. The following
+remain on the server: code that decides about signing, sending or permissions, checks against live data, small edits, and all deployments. This has been the default since 29 December 2026.
 
 System-internal text is written in English; text intended for people is written in Thai.
 
@@ -63,8 +63,8 @@ System-internal text is written in English; text intended for people is written 
 | Business | ERPNext | stored with the related documents |
 | System | Forgejo | available while ERPNext is down; a commit can close its ticket |
 
-Both types are created and modified by one module. A fault that is detected by a model and not repaired immediately is recorded as a ticket and processed by the nightly repair
-([Testing and updates](testing-and-updates.md)).
+Both types are created and modified by one module. A fault that is detected by a model and not repaired immediately is recorded as a ticket and processed by the repair queue
+([Testing and updates](testing-and-updates.md#repair-queue)).
 
 ## Limitations
 
